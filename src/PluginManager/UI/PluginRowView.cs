@@ -1,0 +1,130 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using PluginManager.Model;
+
+namespace PluginManager.UI
+{
+    /// <summary>One plugin line: name, description, version text and only the buttons its row allows.</summary>
+    public class PluginRowView : TableLayoutPanel
+    {
+        private readonly Label _description;
+        private readonly FlowLayoutPanel _buttons;
+
+        /// <summary>Raised with the action (install, update, toggle, remove) and the row.</summary>
+        public event Action<string, PluginRow> ActionRequested;
+
+        public PluginRowView(PluginRow row)
+        {
+            Row = row;
+            AutoSize = true;
+            ColumnCount = 2;
+            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            Padding = new Padding(0, 8, 0, 8);
+            Margin = new Padding(0);
+
+            var text = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                Margin = new Padding(0),
+                Dock = DockStyle.Fill
+            };
+            var name = new Label
+            {
+                Text = row.DisplayName(Strings.Lang),
+                AutoSize = true,
+                UseMnemonic = false,
+                Font = new Font(Font, FontStyle.Bold),
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            text.Controls.Add(name);
+
+            string description = row.Entry == null ? string.Empty : row.Entry.DescriptionFor(Strings.Lang);
+            _description = new Label { Text = description, AutoSize = true, UseMnemonic = false, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 2) };
+            if (description.Length > 0) text.Controls.Add(_description);
+
+            string version = VersionText(row);
+            if (version.Length > 0)
+                text.Controls.Add(new Label { Text = version, AutoSize = true, UseMnemonic = false, Margin = new Padding(0) });
+
+            _buttons = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoSize = true,
+                Margin = new Padding(12, 0, 0, 0),
+                Anchor = AnchorStyles.Right
+            };
+            if (row.CanInstall) AddButton("install", Strings.Get("plugin.install"));
+            if (row.CanUpdate) AddButton("update", Strings.Get("plugin.update"));
+            if (row.CanToggle)
+                AddButton("toggle", Strings.Get(row.Installed != null && row.Installed.Enabled ? "plugin.disable" : "plugin.enable"));
+            if (row.CanRemove) AddButton("remove", Strings.Get("plugin.remove"));
+
+            Controls.Add(text, 0, 0);
+            Controls.Add(_buttons, 1, 0);
+        }
+
+        public PluginRow Row { get; }
+
+        /// <summary>Sets the row width and lets the description wrap inside what the buttons leave free.</summary>
+        public void ApplyWidth(int width)
+        {
+            Width = width;
+            int free = width - Padding.Horizontal - _buttons.PreferredSize.Width - _buttons.Margin.Horizontal;
+            _description.MaximumSize = new Size(Math.Max(120, free), 0);
+        }
+
+        public static string VersionText(PluginRow row)
+        {
+            string text;
+            switch (row.State)
+            {
+                case RowState.Current:
+                    text = Strings.Format("plugin.current", row.Installed.Version);
+                    break;
+                case RowState.Outdated:
+                    text = Strings.Format("plugin.outdated", row.Installed.Version, row.Latest.Version);
+                    break;
+                case RowState.Linked:
+                    text = Strings.Get("plugin.linked");
+                    break;
+                case RowState.Unknown:
+                    text = Strings.Get("plugin.unknown");
+                    break;
+                default:
+                    text = string.Empty;
+                    break;
+            }
+            if (row.Installed != null && !row.Installed.Enabled && !row.Installed.Linked)
+                text = text.Length == 0 ? Strings.Get("plugin.off") : text + " · " + Strings.Get("plugin.off");
+            return text;
+        }
+
+        private void AddButton(string action, string text)
+        {
+            var button = new Button
+            {
+                Name = action + ":" + Row.Key,
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(72, 28),
+                Margin = new Padding(6, 0, 0, 0)
+            };
+            button.Click += (s, e) => { if (ActionRequested != null) ActionRequested(action, Row); };
+            _buttons.Controls.Add(button);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            // A thin separator line under the row.
+            using (var pen = new Pen(SystemColors.ControlLight))
+                e.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
+        }
+    }
+}

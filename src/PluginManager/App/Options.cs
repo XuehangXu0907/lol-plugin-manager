@@ -2,7 +2,7 @@ using System;
 
 namespace PluginManager.App
 {
-    /// <summary>Command-line options. The test flags (--pengu-dir, --catalog, --release-dir) also disable self-install.</summary>
+    /// <summary>Command-line options. The test flags (--pengu-dir, --catalog, --release-dir) also disable self-install, with or without a value.</summary>
     public class Options
     {
         public string PenguDir { get; set; }
@@ -11,6 +11,15 @@ namespace PluginManager.App
         public string ElevatedSetupPath { get; set; }
         public string ResultPath { get; set; }
         public bool NoSelfInstall { get; set; }
+
+        /// <summary>--pengu-dir was present, with or without a value: the locator must not be used.</summary>
+        public bool PenguDirGiven
+        {
+            get { return _penguDirGiven || !string.IsNullOrEmpty(PenguDir); }
+            set { _penguDirGiven = value; }
+        }
+
+        private bool _penguDirGiven;
         public string[] RawArgs { get; set; }
 
         public static Options Parse(string[] args)
@@ -29,13 +38,18 @@ namespace PluginManager.App
                     || Is(flag, "--elevated-pengu-setup") || Is(flag, "--result");
                 if (!takesValue) continue;
 
-                // A flag without a value (last argument, or followed by another flag) is ignored.
+                // A test flag always disables self-install, even when its value is missing (a mistyped manual run
+                // must never install itself or resolve to a real Pengu Loader folder).
+                if (Is(flag, "--pengu-dir")) { options.PenguDirGiven = true; options.NoSelfInstall = true; }
+                else if (Is(flag, "--catalog") || Is(flag, "--release-dir")) options.NoSelfInstall = true;
+
+                // A flag without a value (last argument, or followed by another flag) sets nothing else.
                 if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal)) continue;
                 string value = args[++i];
 
-                if (Is(flag, "--pengu-dir")) { options.PenguDir = value; options.NoSelfInstall = true; }
-                else if (Is(flag, "--catalog")) { options.CatalogPath = value; options.NoSelfInstall = true; }
-                else if (Is(flag, "--release-dir")) { options.ReleaseDir = value; options.NoSelfInstall = true; }
+                if (Is(flag, "--pengu-dir")) options.PenguDir = value;
+                else if (Is(flag, "--catalog")) options.CatalogPath = value;
+                else if (Is(flag, "--release-dir")) options.ReleaseDir = value;
                 else if (Is(flag, "--elevated-pengu-setup")) options.ElevatedSetupPath = value;
                 else options.ResultPath = value;
             }

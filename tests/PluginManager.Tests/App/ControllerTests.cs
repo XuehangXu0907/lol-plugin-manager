@@ -199,6 +199,20 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public async Task LoadAsync_PenguDirGivenWithoutValue_MeansNotFoundNotLocator()
+        {
+            using (var e = new Env())
+            {
+                // The locator would find this folder through the usual dirs; the bare flag must not fall back to it.
+                e.Services.UsualPenguDirs = new List<string> { e.PenguDir };
+                e.Options.PenguDir = null;
+                e.Options.PenguDirGiven = true;
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.Null(state.Pengu);
+            }
+        }
+
+        [Fact]
         public async Task LoadAsync_UnreadablePluginsFolder_ShowsNoInstalledPlugins()
         {
             using (var e = new Env())

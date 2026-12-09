@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
     <ProjectReference Include="..\..\src\PluginManager\PluginManager.csproj" />
   </ItemGroup>
 </Project>

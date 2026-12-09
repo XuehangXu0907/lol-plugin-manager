@@ -37,11 +37,30 @@ namespace PluginManager.Tests.App
         {
             Options last = Options.Parse(new[] { "--catalog" });
             Assert.Null(last.CatalogPath);
-            Assert.False(last.NoSelfInstall);
+            Assert.True(last.NoSelfInstall);
 
             Options before = Options.Parse(new[] { "--pengu-dir", "--no-self-install" });
             Assert.Null(before.PenguDir);
             Assert.True(before.NoSelfInstall);
+        }
+
+        [Theory]
+        [InlineData("--pengu-dir")]
+        [InlineData("--catalog")]
+        [InlineData("--release-dir")]
+        public void TestFlagWithoutValueStillDisablesSelfInstall(string flag)
+        {
+            Assert.True(Options.Parse(new[] { flag }).NoSelfInstall);
+            Assert.True(Options.Parse(new[] { flag, "--result", "x" }).NoSelfInstall);
+        }
+
+        [Fact]
+        public void PenguDirWithoutValueIsStillGiven()
+        {
+            Options o = Options.Parse(new[] { "--pengu-dir" });
+            Assert.True(o.PenguDirGiven);
+            Assert.Null(o.PenguDir);
+            Assert.False(Options.Parse(new[] { "--catalog", "a" }).PenguDirGiven);
         }
 
         [Fact]

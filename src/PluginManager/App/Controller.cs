@@ -76,7 +76,7 @@ namespace PluginManager.App
         // An explicit --pengu-dir is used as-is when it is a Pengu folder; there is no fallback to the locator.
         private string FindPenguDir(Settings settings)
         {
-            if (!string.IsNullOrEmpty(_options.PenguDir))
+            if (_options.PenguDirGiven)
                 return PenguLocator.IsPenguDir(_options.PenguDir) ? _options.PenguDir : null;
             return new PenguLocator(_services.Registry, _services.Processes, _services.UsualPenguDirs).Find(settings.PenguDir);
         }
