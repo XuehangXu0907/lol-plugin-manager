@@ -23,6 +23,16 @@ function Write-Text($path, $text) {
 }
 
 $pengu = Join-Path $full 'pengu'
+
+# Reset any plugins left by an earlier run, so reruns on the same Root start clean.
+# Junctions are removed first with rmdir (never Remove-Item -Recurse through a junction in PowerShell 5.1).
+$oldPlugins = Join-Path $pengu 'plugins'
+if (Test-Path -LiteralPath $oldPlugins) {
+    foreach ($child in (Get-ChildItem -LiteralPath $oldPlugins -Force)) {
+        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { cmd /c rmdir "`"$($child.FullName)`"" | Out-Null }
+    }
+    Remove-Item -LiteralPath $oldPlugins -Recurse -Force
+}
 New-Item -ItemType Directory -Force $pengu | Out-Null
 Write-Text (Join-Path $pengu 'core.dll') ''
 Write-Text (Join-Path $pengu 'Pengu Loader.exe') ''

@@ -72,6 +72,9 @@ function Fail($name, $detail) { $script:failed++; Write-Host "FAIL ${name}: $det
 function Check($name, [bool]$ok, $detail) { if ($ok) { Pass $name } else { Fail $name $detail } }
 
 # ---- read-only snapshots of the real install and IFEO ----
+# Recursive listing of the real install. Junctions are listed with their target and never followed.
+# Files: size and LastWriteTimeUtc (name only for the runtime file 'datastore', which a running client rewrites).
+# Directories: name only (a directory mtime changes whenever anything else touches it).
 function Get-Listing($dir) {
     $out = New-Object System.Collections.Generic.List[string]
     $walk = $null
@@ -81,13 +84,29 @@ function Get-Listing($dir) {
         foreach ($e in ($di.GetFileSystemInfos() | Sort-Object Name)) {
             $isLink = ($e.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
             $isDir = $e -is [System.IO.DirectoryInfo]
-            $size = if ($isDir) { 0 } else { $e.Length }
-            $out.Add(("{0}|{1}|{2}|{3}|link={4}" -f $e.FullName, $(if ($isDir) { 'D' } else { 'F' }), $size, $e.LastWriteTimeUtc.Ticks, $isLink))
-            if ($isDir -and -not $isLink) { & $walk $e.FullName }   # never follow junctions
+            if ($isLink) {
+                $target = (Get-Item -LiteralPath $e.FullName -Force).Target
+                $out.Add("L|$($e.FullName)|$($target -join ',')")
+            } elseif ($isDir) {
+                $out.Add("D|$($e.FullName)")
+                & $walk $e.FullName
+            } elseif ($e.Name -ieq 'datastore') {
+                $out.Add("F|$($e.FullName)")
+            } else {
+                $out.Add(("F|{0}|{1}|{2}" -f $e.FullName, $e.Length, $e.LastWriteTimeUtc.Ticks))
+            }
         }
     }
     if (Test-Path -LiteralPath $dir) { & $walk $dir }
     return ,$out.ToArray()
+}
+function Get-ListingDiff($before, $after) {
+    $b = @{}; foreach ($x in @($before)) { $b[$x] = $true }
+    $a = @{}; foreach ($x in @($after)) { $a[$x] = $true }
+    $diff = New-Object System.Collections.Generic.List[string]
+    foreach ($x in $b.Keys) { if (-not $a.ContainsKey($x)) { $diff.Add("- $x") } }
+    foreach ($x in $a.Keys) { if (-not $b.ContainsKey($x)) { $diff.Add("+ $x") } }
+    return ,$diff.ToArray()
 }
 function Get-Ifeo {
     $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
@@ -210,6 +229,11 @@ function Read-Version($path) {
     return $null
 }
 
+$Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('')
+$ci = [System.StringComparison]::OrdinalIgnoreCase
+if ($Root.Equals('D:\Pengu Loader', $ci) -or $Root.StartsWith('D:\Pengu Loader\', $ci)) { Write-Host "FAIL root: refusing the real Pengu Loader folder ($Root)"; exit 1 }
+if (-not $Root.StartsWith('E:\tmp\', $ci)) { Write-Host "FAIL root: refusing a Root that is not under E:\tmp ($Root)"; exit 1 }
+
 $Exe = (Resolve-Path $Exe).Path
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
@@ -224,7 +248,7 @@ $proc = $null
 try {
     # ================= Phase 1: fake folder, local release dir =================
     Write-Host '--- phase 1 ---'
-    $proc = Start-App $Exe @('--pengu-dir', $pengu, '--release-dir', (Join-Path $Root 'releases'))
+    $proc = Start-App $Exe @('--pengu-dir', $pengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
     $main = Get-MainWindow $proc 30
     $ctl = Wait-Control $proc $main 'update:lobby-buddy' 90
     Wait-Enabled $proc $main 30
@@ -319,13 +343,19 @@ finally {
 }
 
 # ---- the real install and IFEO must be exactly as before ----
-$after = Get-Listing $real
-$ifeoAfter = Get-Ifeo
-$same = ($ifeoAfter -eq $ifeoBefore) -and ((($before -join "`n")) -eq (($after -join "`n")))
+try {
+    $after = Get-Listing $real
+    $ifeoAfter = Get-Ifeo
+}
+catch {
+    Write-Host "FAIL real-install listing: $($_.Exception.Message)"
+    exit 1
+}
+$diff = Get-ListingDiff $before $after
+if ($ifeoAfter -cne $ifeoBefore) { $diff += "IFEO before '$ifeoBefore', after '$ifeoAfter'" }
 if ($script:failed -gt 0) { Write-Host "FAILED: $($script:failed) check(s)" }
-if (-not $same) {
-    $diff = Compare-Object $before $after | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }
-    Fail 'real install' "D:\Pengu Loader or IFEO changed (IFEO before '$ifeoBefore', after '$ifeoAfter'); listing diff: $($diff -join ' ; ')"
+if ($diff.Count -gt 0) {
+    Fail 'real install' "D:\Pengu Loader or IFEO changed; differing entries: $($diff -join ' ; ')"
 }
 if ($script:failed -gt 0) { exit 1 }
 Write-Host 'D:\Pengu Loader and IFEO unchanged'
