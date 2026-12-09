@@ -12,6 +12,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="System.IO.Compression" />
     <ProjectReference Include="..\..\src\PluginManager\PluginManager.csproj" />
   </ItemGroup>
 </Project>
