@@ -141,6 +141,77 @@ namespace PluginManager.Tests.UI
             Strings.UseLanguage("en");
         }
 
+        private static ViewState StateWithoutPengu()
+        {
+            var state = new ViewState { Offline = true };
+            state.CatalogRows.Add(WithDescription(Row(RowState.NotInstalled, false, false, false, false)));
+            return state;
+        }
+
+        private static PluginRow WithDescription(PluginRow row)
+        {
+            row.Entry.Description = new Dictionary<string, string>
+            {
+                { "en", "Custom lobby team shuffle and balance, player ratings and KDA, find & invite players." },
+                { "zh", "自定义房间一键分队、平衡，玩家评分和 KDA，搜索并邀请玩家。" }
+            };
+            return row;
+        }
+
+        // The control's bounds in ancestor's client coordinates.
+        private static System.Drawing.Rectangle BoundsIn(Control ancestor, Control c)
+        {
+            System.Drawing.Rectangle r = c.Bounds;
+            for (Control p = c.Parent; p != ancestor; p = p.Parent) r.Offset(p.Left, p.Top);
+            return r;
+        }
+
+        private static bool InScrollingList(Control ancestor, Control c)
+        {
+            for (Control p = c.Parent; p != null && p != ancestor; p = p.Parent)
+                if (p is FlowLayoutPanel && ((FlowLayoutPanel)p).AutoScroll) return true;
+            return false;
+        }
+
+        // Guard for 150%+ display scaling: 18 pt text (twice the normal 9 pt) in a 96-DPI window must not
+        // push any button or link past the right edge of the window's content.
+        [Theory]
+        [InlineData("en")]
+        [InlineData("zh")]
+        public void EveryButtonAndLinkStaysInsideTheWindowWithDoubleSizeText(string lang)
+        {
+            Strings.UseLanguage(lang);
+            try
+            {
+                ViewState found = StateWithRows();
+                WithDescription(found.CatalogRows[0]);
+                foreach (ViewState state in new[] { found, StateWithoutPengu() })
+                {
+                    using (var form = new MainForm(null, new Options(), 18F))
+                    {
+                        form.Render(state);
+                        form.PerformLayout();
+                        Control root = form.Controls[0];
+                        List<Control> clickable = All(root).Where(c => c is Button || c is LinkLabel).ToList();
+                        Assert.NotEmpty(clickable);
+                        foreach (Control c in clickable)
+                        {
+                            System.Drawing.Rectangle r = BoundsIn(root, c);
+                            System.Drawing.Rectangle box = root.ClientRectangle;
+                            string what = lang + ": " + (c.Name.Length > 0 ? c.Name : c.Text) + " at " + r + " is outside " + box;
+                            // The plugin list scrolls vertically, so its rows only have to fit across.
+                            if (InScrollingList(root, c)) Assert.True(r.Left >= box.Left && r.Right <= box.Right, what);
+                            else Assert.True(box.Contains(r), what);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Strings.UseLanguage("en");
+            }
+        }
+
         [Fact]
         public void RerenderingDisposesRemovedControlsAndDoesNotGrow()
         {

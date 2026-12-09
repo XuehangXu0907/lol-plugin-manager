@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using PluginManager.App;
 using PluginManager.Model;
 using PluginManager.Pengu;
+using static PluginManager.UI.UiScale;
 
 namespace PluginManager.UI
 {
@@ -30,29 +31,53 @@ namespace PluginManager.UI
         // Set by an action: shown once the reload that follows it has finished.
         private Func<string> _afterReload;
 
-        public MainForm(Controller controller, Options options)
+        public MainForm(Controller controller, Options options) : this(controller, options, 9F) { }
+
+        // fontSize lets layout tests render large text in a 96-DPI window.
+        internal MainForm(Controller controller, Options options, float fontSize)
         {
             _controller = controller;
             _options = options;
 
-            Text = Strings.Get("title");
+            // Everything below is written in 96-DPI units. Layout stays suspended until the controls exist,
+            // so the one scale pass on ResumeLayout converts all of them to this screen's DPI together.
+            SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", 9F);
+            Text = Strings.Get("title");
+            Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", fontSize);
             _bold = new Font(Font, FontStyle.Bold);
             ClientSize = new Size(640, 560);
-            MinimumSize = SizeFromClientSize(new Size(640, 440));
             StartPosition = FormStartPosition.CenterScreen;
             Padding = new Padding(12);
 
             BuildLayout();
+            ResumeLayout(false);
+            PerformLayout();
+
+            // Set after the scale pass, in device pixels.
+            MinimumSize = SizeFromClientSize(PxSize(640, 440));
+            FitToScreen(Screen.FromPoint(MousePosition).WorkingArea);
+
             Shown += async (s, e) => await ReloadAsync();
+        }
+
+        // A large scale on a small screen (1366x768 at 125%) must not open the window taller than the screen.
+        private void FitToScreen(Rectangle area)
+        {
+            if (area.Width <= 0 || area.Height <= 0) return;
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, area.Width), Math.Min(MinimumSize.Height, area.Height));
+            Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
         }
 
         private void BuildLayout()
         {
+            _root.Name = "root";
             _root.Dock = DockStyle.Fill;
             _root.ColumnCount = 1;
+            // A fixed 100% column: without it the column takes the widest child's preferred width (the one-line
+            // footer) and every docked child is laid out wider than the window.
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             _root.RowCount = 4;
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -61,6 +86,7 @@ namespace PluginManager.UI
 
             _banner.AutoSize = true;
             _banner.ColumnCount = 1;
+            _banner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             _banner.Dock = DockStyle.Fill;
             _banner.Margin = new Padding(0, 0, 0, 8);
 
@@ -94,7 +120,8 @@ namespace PluginManager.UI
                 Text = Strings.Get("restart.note"),
                 AutoSize = true,
                 ForeColor = SystemColors.GrayText,
-                Anchor = AnchorStyles.Left,
+                // Left and right: the text wraps inside the middle column instead of widening the footer.
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
                 Margin = new Padding(12, 0, 12, 0)
             };
             var log = new LinkLabel { Name = "open-log", Text = Strings.Get("open.log"), AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(0) };
@@ -136,7 +163,7 @@ namespace PluginManager.UI
                     AutoSize = true,
                     Font = _bold,
                     ForeColor = SystemColors.GrayText,
-                    Margin = new Padding(0, 14, 0, 2)
+                    Margin = Pad(0, 14, 0, 2)
                 });
                 foreach (PluginRow row in state.OtherRows) AddRow(row);
             }
@@ -169,12 +196,21 @@ namespace PluginManager.UI
                 ColumnCount = 2,
                 Dock = DockStyle.Fill,
                 BackColor = SystemColors.Info,
-                Padding = new Padding(8, 6, 8, 6),
-                Margin = new Padding(0, 0, 0, 4)
+                Padding = Pad(8, 6, 8, 6),
+                Margin = Pad(0, 0, 0, 4)
             };
             line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            line.Controls.Add(new Label { Text = text, AutoSize = true, UseMnemonic = false, ForeColor = SystemColors.InfoText, Anchor = AnchorStyles.Left, Margin = new Padding(0) }, 0, 0);
+            line.Controls.Add(new Label
+            {
+                Name = "banner-text",
+                Text = text,
+                AutoSize = true,
+                UseMnemonic = false,
+                ForeColor = SystemColors.InfoText,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0)
+            }, 0, 0);
             if (buttonName != null)
             {
                 var button = new Button
@@ -183,8 +219,9 @@ namespace PluginManager.UI
                     Text = buttonText,
                     AutoSize = true,
                     AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                    MinimumSize = new Size(72, 28),
-                    Margin = new Padding(12, 0, 0, 0)
+                    MinimumSize = PxSize(72, 28),
+                    Margin = Pad(12, 0, 0, 0),
+                    Anchor = AnchorStyles.Right
                 };
                 button.Click += (s, e) => onClick();
                 line.Controls.Add(button, 1, 0);
@@ -202,7 +239,7 @@ namespace PluginManager.UI
         // Rows are as wide as the list, leaving room for a scroll bar so a long list never gets a horizontal one.
         private void ApplyRowWidths()
         {
-            int width = Math.Max(200, _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            int width = Math.Max(Px(200), _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
             foreach (Control c in _list.Controls)
             {
                 var view = c as PluginRowView;

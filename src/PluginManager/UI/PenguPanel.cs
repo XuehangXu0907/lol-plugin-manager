@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using PluginManager.Pengu;
+using static PluginManager.UI.UiScale;
 
 namespace PluginManager.UI
 {
@@ -21,6 +22,8 @@ namespace PluginManager.UI
         {
             AutoSize = true;
             ColumnCount = 1;
+            // A fixed 100% column, so long text wraps instead of widening the panel past the window.
+            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             Margin = new Padding(0);
             Padding = new Padding(0, 0, 0, 8);
         }
@@ -64,7 +67,7 @@ namespace PluginManager.UI
                 Text = Strings.Format("pengu.label", info.Version ?? string.Empty).TrimEnd(),
                 AutoSize = true,
                 Font = _bold,
-                Margin = new Padding(0, 6, 12, 0)
+                Margin = Pad(0, 6, 12, 0)
             };
             var status = new Label
             {
@@ -72,7 +75,7 @@ namespace PluginManager.UI
                 Text = Strings.Get(info.Activated ? "pengu.active" : "pengu.inactive"),
                 AutoSize = true,
                 ForeColor = info.Activated ? OnColor : SystemColors.GrayText,
-                Margin = new Padding(0, 6, 0, 0)
+                Margin = Pad(0, 6, 0, 0)
             };
             var toggle = MakeButton("pengu-toggle", Strings.Get(info.Activated ? "pengu.disable" : "pengu.enable"));
             toggle.Click += (s, e) => { if (ToggleRequested != null) ToggleRequested(); };
@@ -80,7 +83,7 @@ namespace PluginManager.UI
             statusLine.Controls.Add(status, 1, 0);
             statusLine.Controls.Add(toggle, 3, 0);
 
-            var folderLine = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 0) };
+            var folderLine = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, Margin = Pad(0, 4, 0, 0) };
             folderLine.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             folderLine.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var folder = new Label
@@ -91,7 +94,7 @@ namespace PluginManager.UI
                 AutoEllipsis = true,
                 ForeColor = SystemColors.GrayText,
                 Dock = DockStyle.Fill,
-                Height = 28,
+                Height = Px(28),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Margin = new Padding(0)
             };
@@ -110,10 +113,11 @@ namespace PluginManager.UI
             {
                 Name = "pengu-install",
                 Text = Strings.Get("pengu.install"),
-                Height = 44,
+                AutoSize = true,
+                MinimumSize = new Size(0, Px(44)),
                 Dock = DockStyle.Top,
                 Font = _large,
-                Margin = new Padding(0, 0, 0, 6)
+                Margin = Pad(0, 0, 0, 6)
             };
             install.Click += (s, e) => { if (InstallRequested != null) InstallRequested(); };
             var note = new Label
@@ -122,9 +126,18 @@ namespace PluginManager.UI
                 Text = Strings.Get("pengu.install.note"),
                 AutoSize = true,
                 ForeColor = SystemColors.GrayText,
-                Margin = new Padding(0, 0, 0, 6)
+                // Left and right: the text wraps at the window width.
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = Pad(0, 0, 0, 6)
             };
-            var pick = new LinkLabel { Name = "pengu-pick", Text = Strings.Get("pengu.pick"), AutoSize = true, Margin = new Padding(0) };
+            var pick = new LinkLabel
+            {
+                Name = "pengu-pick",
+                Text = Strings.Get("pengu.pick"),
+                AutoSize = true,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0)
+            };
             pick.LinkClicked += (s, e) => PickFolder();
             Controls.Add(install);
             Controls.Add(note);
@@ -139,8 +152,8 @@ namespace PluginManager.UI
                 Text = text,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                MinimumSize = new Size(72, 28),
-                Margin = new Padding(6, 0, 0, 0)
+                MinimumSize = PxSize(72, 28),
+                Margin = Pad(6, 0, 0, 0)
             };
         }
 
