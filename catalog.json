@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "pengu": {
+    "version": "1.1.6",
+    "setupUrl": "https://github.com/PenguLoader/PenguLoader/releases/download/v1.1.6/pengu-loader-v1.1.6-setup.exe",
+    "sha256": "dfc9a2b78ad5ad356c82693bc0c53eb9279d171ab8239a089831d1d95bd80e82"
+  },
+  "plugins": [
+    {
+      "id": "lobby-buddy",
+      "name": { "en": "Lobby Buddy", "zh": "开黑助手" },
+      "description": {
+        "en": "Custom lobby team shuffle and balance, player ratings and KDA, find & invite players.",
+        "zh": "自定义房间一键随机或平衡分队，显示评分和 KDA，搜索并邀请玩家。"
+      },
+      "author": "XuehangXu0907",
+      "repo": "XuehangXu0907/lobby-buddy",
+      "asset": "lobby-buddy-v*.zip",
+      "folder": "lobby-buddy",
+      "formerly": ["room-shuffle"]
+    }
+  ]
+}

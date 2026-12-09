@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
@@ -19,6 +19,9 @@
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\catalog.json" LogicalName="PluginManager.catalog.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PluginManager.Tests" />

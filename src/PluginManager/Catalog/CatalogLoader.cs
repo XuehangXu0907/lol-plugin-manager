@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using PluginManager.Core;
+using PluginManager.Platform;
+
+namespace PluginManager.Catalogs
+{
+    public static class CatalogLoader
+    {
+        private const string ResourceName = "PluginManager.catalog.json";
+        private static readonly Regex RepoPattern = new Regex(@"^[\w.-]+/[\w.-]+$");
+        private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$");
+        private static readonly Regex Sha256Pattern = new Regex("^[0-9a-fA-F]{64}$");
+
+        public static Catalog Parse(string json)
+        {
+            Catalog catalog;
+            try
+            {
+                catalog = Json.Parse<Catalog>(json);
+            }
+            catch (FormatException ex)
+            {
+                throw new CatalogException("Catalog is not valid JSON: " + ex.Message, ex);
+            }
+            if (catalog == null) throw new CatalogException("Catalog is empty.");
+            if (catalog.Schema < 1) throw new CatalogException("Catalog schema is missing or below 1.");
+
+            PenguPin pengu = catalog.Pengu;
+            if (pengu == null) throw new CatalogException("Catalog has no pengu section.");
+            SemVer ignored;
+            if (!SemVer.TryParse(pengu.Version, out ignored))
+                throw new CatalogException("pengu.version is not a version: " + pengu.Version);
+            if (pengu.SetupUrl == null || !pengu.SetupUrl.StartsWith("https://", StringComparison.Ordinal))
+                throw new CatalogException("pengu.setupUrl must start with https://.");
+            if (pengu.Sha256 == null || !Sha256Pattern.IsMatch(pengu.Sha256))
+                throw new CatalogException("pengu.sha256 must be 64 hex characters.");
+
+            if (catalog.Plugins == null) catalog.Plugins = new List<CatalogPlugin>();
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogPlugin p in catalog.Plugins)
+            {
+                if (p == null || string.IsNullOrWhiteSpace(p.Id)) throw new CatalogException("A plugin has no id.");
+                if (!ids.Add(p.Id)) throw new CatalogException("Duplicate plugin id: " + p.Id);
+                if (p.Repo == null || !RepoPattern.IsMatch(p.Repo))
+                    throw new CatalogException("Plugin " + p.Id + ": bad repo.");
+                if (p.Asset == null || !p.Asset.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    throw new CatalogException("Plugin " + p.Id + ": asset must end with .zip.");
+                if (p.Folder == null || !NamePattern.IsMatch(p.Folder))
+                    throw new CatalogException("Plugin " + p.Id + ": bad folder.");
+                foreach (string old in p.FormerlyOrEmpty)
+                    if (old == null || !NamePattern.IsMatch(old))
+                        throw new CatalogException("Plugin " + p.Id + ": bad formerly entry.");
+            }
+            return catalog;
+        }
+
+        public static Catalog LoadBuiltIn()
+        {
+            Assembly asm = typeof(CatalogLoader).Assembly;
+            using (Stream stream = asm.GetManifestResourceStream(ResourceName))
+            {
+                if (stream == null) throw new CatalogException("Built-in catalog resource is missing.");
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    return Parse(reader.ReadToEnd());
+            }
+        }
+
+        public static async Task<CatalogLoad> LoadAsync(IHttp http, string overridePath)
+        {
+            if (!string.IsNullOrEmpty(overridePath) && File.Exists(overridePath))
+            {
+                try
+                {
+                    return new CatalogLoad { Catalog = Parse(File.ReadAllText(overridePath, Encoding.UTF8)) };
+                }
+                catch (Exception ex) when (ex is CatalogException || ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    return BuiltInWith("Catalog override failed: " + ex.Message, false);
+                }
+            }
+
+            try
+            {
+                string json = await http.GetStringAsync(AppInfo.CatalogUrl).ConfigureAwait(false);
+                Catalog remote = Parse(json);
+                if (remote.Schema > AppInfo.CatalogSchema)
+                    return BuiltInWith("Catalog schema " + remote.Schema + " is newer than this app supports.", true);
+                return new CatalogLoad { Catalog = remote };
+            }
+            catch (Exception ex) when (ex is CatalogException || ex is HttpFailureException)
+            {
+                return BuiltInWith(ex.Message, false);
+            }
+        }
+
+        private static CatalogLoad BuiltInWith(string error, bool newerSchema)
+        {
+            return new CatalogLoad
+            {
+                Catalog = LoadBuiltIn(),
+                UsedBuiltIn = true,
+                NewerSchemaSeen = newerSchema,
+                Error = error
+            };
+        }
+    }
+}
