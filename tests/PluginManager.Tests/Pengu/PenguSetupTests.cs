@@ -78,6 +78,25 @@ namespace PluginManager.Tests.Pengu
         }
 
         [Fact]
+        public void RunHelper_UnreadableStatusFailsVerifyInsteadOfThrowing()
+        {
+            using (var t = new TempDir())
+            {
+                var env = new Env(t);
+                var lines = new List<string>();
+                // A locked config file makes PenguStatus.Read throw an IOException.
+                using (new FileStream(Path.Combine(env.Dir, "config"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                {
+                    PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, lines.Add);
+                    Assert.False(result.Ok);
+                    Assert.Equal("verify", result.FailedStep);
+                    Assert.Equal(-2, result.ExitCode);
+                    Assert.Contains(lines, l => l.StartsWith("verify: could not read"));
+                }
+            }
+        }
+
+        [Fact]
         public void RunHelper_SetupFails()
         {
             using (var t = new TempDir())

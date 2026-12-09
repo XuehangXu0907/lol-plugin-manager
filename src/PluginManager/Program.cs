@@ -14,16 +14,11 @@ namespace PluginManager
 {
     internal static class Program
     {
-        // Exit codes of the elevated helper: 0 = Pengu Loader installed and on, 1 = a step failed, 2 = no result could be written.
-        private const int HelperOk = 0;
-        private const int HelperFailed = 1;
-        private const int HelperNoResult = 2;
-
         [STAThread]
         private static int Main(string[] args)
         {
             Options options = Options.Parse(args);
-            if (options.ElevatedSetupPath != null) return RunElevatedHelper(options);
+            if (options.ElevatedSetupPath != null) return ElevatedHelper.Run(options, Settings.DataDir(), new WindowsProcesses(), new WindowsRegistry());
 
             string dataDir = Settings.DataDir();
             Log.Init(dataDir);
@@ -42,31 +37,6 @@ namespace PluginManager
 
             Application.Run(new MainForm(new Controller(AppServices.Real(options), options), options));
             return 0;
-        }
-
-        // Runs with administrator rights, without a window: the result goes to a file the normal-rights manager reads.
-        private static int RunElevatedHelper(Options options)
-        {
-            string dataDir = Settings.DataDir();
-            try { Directory.CreateDirectory(dataDir); } catch (Exception) { }
-            Log.Init(dataDir);
-            Log.Info("Elevated Pengu setup helper starting.");
-
-            PenguSetupResult result = PenguSetup.RunHelper(options.ElevatedSetupPath, dataDir,
-                new WindowsProcesses(), new WindowsRegistry(), Log.Info);
-
-            try
-            {
-                if (string.IsNullOrEmpty(options.ResultPath)) return HelperNoResult;
-                Directory.CreateDirectory(Path.GetDirectoryName(options.ResultPath));
-                File.WriteAllText(options.ResultPath, Json.Write(result), new UTF8Encoding(false));
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Could not write the helper result.", ex);
-                return HelperNoResult;
-            }
-            return result.Ok ? HelperOk : HelperFailed;
         }
 
         // First run from anywhere else: copy to the installed place, add shortcuts and continue from there.

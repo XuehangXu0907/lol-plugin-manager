@@ -22,6 +22,7 @@ namespace PluginManager.UI
         private readonly FlowLayoutPanel _list = new FlowLayoutPanel();
         private readonly Button _updateAll = new Button();
 
+        private Font _bold;
         private ViewState _state;
         private bool _busy;
         private bool _closing;
@@ -38,6 +39,7 @@ namespace PluginManager.UI
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", 9F);
+            _bold = new Font(Font, FontStyle.Bold);
             ClientSize = new Size(640, 560);
             MinimumSize = SizeFromClientSize(new Size(640, 440));
             StartPosition = FormStartPosition.CenterScreen;
@@ -108,16 +110,22 @@ namespace PluginManager.UI
             Controls.Add(_root);
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _bold != null) _bold.Dispose();
+            base.Dispose(disposing);
+        }
+
         // ---- Rendering ----
 
-        private void Render(ViewState state)
+        internal void Render(ViewState state)
         {
             SuspendLayout();
             RenderBanner(state);
             _pengu.Render(state.Pengu);
 
             _list.SuspendLayout();
-            _list.Controls.Clear();
+            ControlCleanup.ClearAndDispose(_list.Controls);
             foreach (PluginRow row in state.CatalogRows) AddRow(row);
             if (state.OtherRows.Count > 0)
             {
@@ -126,7 +134,7 @@ namespace PluginManager.UI
                     Name = "others-header",
                     Text = Strings.Get("others"),
                     AutoSize = true,
-                    Font = new Font(Font, FontStyle.Bold),
+                    Font = _bold,
                     ForeColor = SystemColors.GrayText,
                     Margin = new Padding(0, 14, 0, 2)
                 });
@@ -141,7 +149,7 @@ namespace PluginManager.UI
 
         private void RenderBanner(ViewState state)
         {
-            _banner.Controls.Clear();
+            ControlCleanup.ClearAndDispose(_banner.Controls);
             _banner.RowStyles.Clear();
             if (state.ManagerUpdate != null)
                 AddBanner(Strings.Format("self.update", state.ManagerUpdate.Version), "self-update", Strings.Get("self.update.button"),
@@ -186,7 +194,7 @@ namespace PluginManager.UI
 
         private void AddRow(PluginRow row)
         {
-            var view = new PluginRowView(row);
+            var view = new PluginRowView(row, _bold);
             view.ActionRequested += (action, r) => Fire(() => RunRowActionAsync(action, r));
             _list.Controls.Add(view);
         }

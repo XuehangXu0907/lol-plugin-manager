@@ -93,7 +93,16 @@ namespace PluginManager.Pengu
                 return Fail("activate", exit);
 
             // 4. Verify.
-            PenguInfo info = PenguStatus.Read(dir, registry);
+            PenguInfo info;
+            try
+            {
+                info = PenguStatus.Read(dir, registry);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                log("verify: could not read the Pengu Loader status: " + ex.Message);
+                return Fail("verify", ProcessFailure);
+            }
             log("verify: Debugger = " + (info.DebuggerValue ?? "(missing)") + ", activated = " + info.Activated);
             if (!info.Activated) return Fail("verify", 0);
 

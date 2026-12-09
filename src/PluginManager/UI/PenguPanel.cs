@@ -10,6 +10,9 @@ namespace PluginManager.UI
     {
         private static readonly Color OnColor = Color.FromArgb(0x2E, 0x8B, 0x57);
 
+        private Font _bold;
+        private Font _large;
+
         public event Action InstallRequested;
         public event Action ToggleRequested;
         public event Action<string> FolderChosen;
@@ -22,11 +25,25 @@ namespace PluginManager.UI
             Padding = new Padding(0, 0, 0, 8);
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (_bold != null) _bold.Dispose();
+                if (_large != null) _large.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         /// <summary>Rebuilds the panel for a Pengu Loader install, or for "not found" when info is null.</summary>
         public void Render(PenguInfo info)
         {
             SuspendLayout();
-            Controls.Clear();
+            ControlCleanup.ClearAndDispose(Controls);
+            if (_bold != null) _bold.Dispose();
+            if (_large != null) _large.Dispose();
+            _bold = new Font(Font, FontStyle.Bold);
+            _large = new Font(Font.FontFamily, Font.Size + 2, FontStyle.Bold);
             RowStyles.Clear();
             if (info == null) RenderMissing();
             else RenderFound(info);
@@ -46,7 +63,7 @@ namespace PluginManager.UI
                 Name = "pengu-label",
                 Text = Strings.Format("pengu.label", info.Version ?? string.Empty).TrimEnd(),
                 AutoSize = true,
-                Font = new Font(Font, FontStyle.Bold),
+                Font = _bold,
                 Margin = new Padding(0, 6, 12, 0)
             };
             var status = new Label
@@ -95,7 +112,7 @@ namespace PluginManager.UI
                 Text = Strings.Get("pengu.install"),
                 Height = 44,
                 Dock = DockStyle.Top,
-                Font = new Font(Font.FontFamily, Font.Size + 2, FontStyle.Bold),
+                Font = _large,
                 Margin = new Padding(0, 0, 0, 6)
             };
             install.Click += (s, e) => { if (InstallRequested != null) InstallRequested(); };

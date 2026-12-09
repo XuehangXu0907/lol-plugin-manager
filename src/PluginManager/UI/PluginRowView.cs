@@ -14,7 +14,7 @@ namespace PluginManager.UI
         /// <summary>Raised with the action (install, update, toggle, remove) and the row.</summary>
         public event Action<string, PluginRow> ActionRequested;
 
-        public PluginRowView(PluginRow row)
+        public PluginRowView(PluginRow row, Font nameFont)
         {
             Row = row;
             AutoSize = true;
@@ -37,7 +37,7 @@ namespace PluginManager.UI
                 Text = row.DisplayName(Strings.Lang),
                 AutoSize = true,
                 UseMnemonic = false,
-                Font = new Font(Font, FontStyle.Bold),
+                Font = nameFont,
                 Margin = new Padding(0, 0, 0, 2)
             };
             text.Controls.Add(name);

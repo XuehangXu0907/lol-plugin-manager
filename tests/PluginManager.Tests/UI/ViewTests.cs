@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
+using PluginManager.App;
 using PluginManager.Catalogs;
 using PluginManager.Model;
 using PluginManager.Pengu;
@@ -51,22 +52,22 @@ namespace PluginManager.Tests.UI
         [Fact]
         public void RowShowsOnlyAllowedButtonsNamedByActionAndKey()
         {
-            var view = new PluginRowView(Row(RowState.NotInstalled, true, false, false, false));
+            var view = new PluginRowView(Row(RowState.NotInstalled, true, false, false, false), System.Drawing.SystemFonts.DefaultFont);
             Assert.Equal(new[] { "install:lobby-buddy" }, ButtonNames(view));
 
-            view = new PluginRowView(Row(RowState.Outdated, false, true, true, true));
+            view = new PluginRowView(Row(RowState.Outdated, false, true, true, true), System.Drawing.SystemFonts.DefaultFont);
             Assert.Equal(new[] { "update:lobby-buddy", "toggle:lobby-buddy", "remove:lobby-buddy" }, ButtonNames(view));
 
-            view = new PluginRowView(Row(RowState.Linked, false, false, true, false));
+            view = new PluginRowView(Row(RowState.Linked, false, false, true, false), System.Drawing.SystemFonts.DefaultFont);
             Assert.Equal(new[] { "toggle:lobby-buddy" }, ButtonNames(view));
         }
 
         [Fact]
         public void ToggleButtonTextFollowsEnabled()
         {
-            var on = new PluginRowView(Row(RowState.Current, false, false, true, true, true));
+            var on = new PluginRowView(Row(RowState.Current, false, false, true, true, true), System.Drawing.SystemFonts.DefaultFont);
             Assert.Equal("Turn off", All(on).OfType<Button>().Single(b => b.Name.StartsWith("toggle:")).Text);
-            var off = new PluginRowView(Row(RowState.Current, false, false, true, true, false));
+            var off = new PluginRowView(Row(RowState.Current, false, false, true, true, false), System.Drawing.SystemFonts.DefaultFont);
             Assert.Equal("Turn on", All(off).OfType<Button>().Single(b => b.Name.StartsWith("toggle:")).Text);
         }
 
@@ -101,6 +102,61 @@ namespace PluginManager.Tests.UI
             panel.Render(null);
             Assert.Equal(new[] { "pengu-install" }, ButtonNames(panel));
             Assert.Single(All(panel).OfType<LinkLabel>());
+        }
+
+        private static ViewState StateWithRows()
+        {
+            var state = new ViewState
+            {
+                Pengu = new PenguInfo { Dir = @"X:\Pengu Loader", Version = "1.1.6" },
+                Offline = true
+            };
+            state.CatalogRows.Add(Row(RowState.Outdated, false, true, true, true));
+            state.OtherRows.Add(new PluginRow
+            {
+                Installed = new InstalledPlugin { Name = "other", Enabled = true },
+                State = RowState.Unknown,
+                CanToggle = true,
+                CanRemove = true
+            });
+            return state;
+        }
+
+        [Theory]
+        [InlineData("zh", "Microsoft YaHei UI")]
+        [InlineData("en", "Segoe UI")]
+        public void RowNameUsesTheFormFontFamilyInBold(string lang, string family)
+        {
+            Strings.UseLanguage(lang);
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                Assert.Equal(family, form.Font.FontFamily.Name);
+                Label name = All(form).OfType<PluginRowView>().First().Controls.OfType<FlowLayoutPanel>().First().Controls.OfType<Label>().First();
+                Assert.Equal("Lobby Buddy", name.Text);
+                Assert.Equal(form.Font.FontFamily.Name, name.Font.FontFamily.Name);
+                Assert.Equal(form.Font.Size, name.Font.Size);
+                Assert.True(name.Font.Bold);
+            }
+            Strings.UseLanguage("en");
+        }
+
+        [Fact]
+        public void RerenderingDisposesRemovedControlsAndDoesNotGrow()
+        {
+            Strings.UseLanguage("en");
+            using (var form = new MainForm(null, new Options()))
+            {
+                ViewState state = StateWithRows();
+                form.Render(state);
+                int count = All(form).Count;
+                List<Control> first = All(form);
+                for (int i = 0; i < 5; i++) form.Render(state);
+                Assert.Equal(count, All(form).Count);
+                // Everything from the first render was removed and disposed.
+                Assert.All(first.Where(c => c is PluginRowView || c is Button && c.Name.Contains(":")), c => Assert.True(c.IsDisposed));
+                Assert.True(first.OfType<PluginRowView>().Any());
+            }
         }
     }
 }
