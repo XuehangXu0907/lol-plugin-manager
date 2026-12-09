@@ -8,19 +8,24 @@
 
 到这里下载 `PluginManager.exe`：<https://github.com/XuehangXu0907/lol-plugin-manager/releases/latest>
 
+也可以直接从给你这个工具的朋友那里拿到这个 exe（比如聊天软件发文件），用起来一样。
+
 ### 第一次打开
 
-现在这个程序还没有数字签名，所以 Windows 会弹出蓝色的 SmartScreen 提示 "Windows 已保护你的电脑"。这是正常的，按这样做：
+现在这个程序还没有数字签名，所以 Windows 可能会弹出蓝色的 SmartScreen 提示 "Windows 已保护你的电脑"。这是正常的，按这样做：
 
 1. 点提示里的 **更多信息**
 2. 点出现的 **仍要运行**
 
-之后就不会再问了。
+第一次运行时，插件管家会把自己复制到固定的位置，再从那里重新打开。这时**可能还会再出现一次**同样的蓝色提示，同样点 **更多信息** → **仍要运行** 就行。
+
+- **Windows 11 的"智能应用控制"**：如果弹出的是"智能应用控制已阻止可能不安全的应用"，而且没有"仍要运行"，说明这台电脑开着智能应用控制，它会拦下所有没有签名的程序。这种情况就先停下：这台电脑上打不开插件管家。不要为了这个工具去关智能应用控制：在多数 Windows 11 版本上，关掉以后只有重装系统才能再打开。Pengu Loader 和插件可以手动安装，请找给你这个工具的朋友帮忙。
+- **杀毒软件**：Windows 安全中心或其他杀毒软件可能把 `PluginManager.exe` 隔离，或者拦下 Pengu Loader 的启用。如果 exe 突然不见了，或者提示在 "verify" 这一步失败，请看杀毒软件的隔离区 / 保护历史记录。
 
 ### 使用
 
 1. 先关闭英雄联盟客户端。
-2. 打开插件管家。如果还没有 Pengu Loader，点 **安装 Pengu Loader**，Windows 会问一次是否允许，点"是"。
+2. 打开插件管家。如果还没有 Pengu Loader，点 **安装 Pengu Loader**。Windows 会弹出一次"用户账户控制"确认，发布者显示 **未知发布者**，这是正常的，点 **是**。如果什么都没弹出来，看看任务栏上有没有一个闪烁的盾牌图标，点它。
 3. 看到 "● 已启用" 就说明 Pengu Loader 装好了。
 4. 在列表里点 **安装** 装你要的插件（比如开黑助手）。有新版本时点 **更新** 或 **全部更新**。
 5. 重新打开英雄联盟客户端，插件就生效了。
@@ -30,14 +35,19 @@
 - **Pengu Loader 的文件夹**：安装或启用 Pengu Loader 时写入（需要一次 Windows 确认）。
 - **Pengu Loader 里的 plugins 文件夹**：安装、更新、开关、删除插件。删除的插件会先放进回收站。
 - **它自己的文件夹** `%LOCALAPPDATA%\Programs\LoL Plugin Manager\`：第一次运行时把自己复制到这里。
-- **两个快捷方式**，都叫"插件管家"：一个在桌面，一个在开始菜单。
+- **两个快捷方式**，一个在桌面，一个在开始菜单。中文 Windows 上叫"插件管家"，英文 Windows 上叫 "LoL Plugin Manager"。
 - 日志和设置放在 `%LOCALAPPDATA%\LoL Plugin Manager\`。
+- **临时文件**：下载的插件包和 Pengu Loader 安装程序放在 `%TEMP%\lol-plugin-manager\`，用完就删。安装 Pengu Loader 时，安装程序会先复制到 `C:\Windows\Temp\lol-plugin-manager-…` 这个只有管理员能改的文件夹，在那里重新校验后再运行，装完就删掉。
 
 除此之外它不会动别的东西。以链接方式放进去的开发用插件文件夹，它不会改动。
 
 ### 日志在哪里
 
 `%LOCALAPPDATA%\LoL Plugin Manager\log.txt`（安装 Pengu Loader 的过程另记在同一个文件夹的 `pengu-setup.log`）。出问题时，点窗口里的 **打开日志文件夹**，把这两个文件发给给你这个工具的朋友。
+
+### 出问题时
+
+也可以手动安装 Pengu Loader：到 <https://pengu.lol> 下载，打开后点开关启用。之后再打开插件管家，它会找到 Pengu Loader，插件照样可以一键安装。
 
 ---
 
@@ -49,19 +59,24 @@
 
 Get `PluginManager.exe` here: <https://github.com/XuehangXu0907/lol-plugin-manager/releases/latest>
 
+You can also get the exe straight from the friend who gave you this tool (for example as a file in a chat app); it works the same.
+
 ### First run
 
-The app is not code-signed yet, so Windows SmartScreen shows a blue box saying "Windows protected your PC" (in a Chinese Windows: "Windows 已保护你的电脑"). That is expected. Do this:
+The app is not code-signed yet, so Windows SmartScreen may show a blue box saying "Windows protected your PC" (in a Chinese Windows: "Windows 已保护你的电脑"). That is expected. Do this:
 
 1. Click **More info** (更多信息).
 2. Click **Run anyway** (仍要运行).
 
-Windows will not ask again.
+On the first run the app copies itself to a fixed place and starts again from there. The same blue box **may appear once more** at that point; click **More info** → **Run anyway** again.
+
+- **Windows 11 Smart App Control**: if the message says Smart App Control blocked an app that may be unsafe, and there is no "Run anyway", Smart App Control is on and blocks every unsigned app. Stop there: this tool cannot run on that PC. Do not turn Smart App Control off for it: on most Windows 11 versions it cannot be turned back on without reinstalling Windows. Pengu Loader and the plugins can be installed by hand; ask the friend who gave you this tool for help.
+- **Antivirus**: Windows Security or another antivirus may quarantine `PluginManager.exe` or block turning Pengu Loader on. If the exe disappears, or the app reports a failure at step "verify", look at the antivirus's quarantine or protection history.
 
 ### How to use it
 
 1. Close the League client first.
-2. Open LoL Plugin Manager. If Pengu Loader is missing, click **Install Pengu Loader**. Windows asks for permission once; say yes.
+2. Open LoL Plugin Manager. If Pengu Loader is missing, click **Install Pengu Loader**. Windows shows one User Account Control prompt whose publisher reads **Unknown publisher** (未知发布者); that is expected, click **Yes** (是). If nothing appears, look for a flashing shield icon on the taskbar and click it.
 3. When you see "● On" (● 已启用), Pengu Loader is ready.
 4. Click **Install** next to a plugin. Click **Update** or **Update all** when a new version exists.
 5. Reopen the League client; the plugins are active.
@@ -71,14 +86,19 @@ Windows will not ask again.
 - **The Pengu Loader folder**: written when Pengu Loader is installed or turned on (one Windows permission prompt).
 - **Pengu Loader's plugins folder**: plugins are installed, updated, switched on/off and removed there. A removed plugin goes to the Recycle Bin.
 - **Its own folder** `%LOCALAPPDATA%\Programs\LoL Plugin Manager\`: on the first run it copies itself there.
-- **Two shortcuts**, both named 插件管家: one on the Desktop, one in the Start menu.
+- **Two shortcuts**, one on the Desktop and one in the Start menu, named "LoL Plugin Manager" on an English Windows and "插件管家" on a Chinese Windows.
 - The log and settings live in `%LOCALAPPDATA%\LoL Plugin Manager\`.
+- **Temporary files**: downloaded plugin packages and the Pengu Loader setup go to `%TEMP%\lol-plugin-manager\` and are deleted after use. When Pengu Loader is installed, the setup is first copied to `C:\Windows\Temp\lol-plugin-manager-…`, a folder only administrators can change, checked again there, run, and the folder is deleted.
 
 Nothing else is touched. A plugin folder that is a link (used for development) is left alone.
 
 ### Where the log is
 
 `%LOCALAPPDATA%\LoL Plugin Manager\log.txt` (the Pengu Loader install steps are logged separately in `pengu-setup.log` in the same folder). If something goes wrong, click **Open log folder** (打开日志文件夹) in the window and send both files to the friend who gave you this tool.
+
+### If something goes wrong
+
+You can also install Pengu Loader by hand: download it from <https://pengu.lol>, open it and click its switch. Then open LoL Plugin Manager again; it finds Pengu Loader and installs plugins with one click as usual.
 
 ## License
 
