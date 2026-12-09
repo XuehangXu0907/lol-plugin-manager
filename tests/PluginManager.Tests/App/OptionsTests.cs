@@ -11,15 +11,16 @@ namespace PluginManager.Tests.App
             Options o = Options.Parse(new[]
             {
                 "--pengu-dir", @"X:\p", "--catalog", @"X:\c.json", "--release-dir", @"X:\r",
-                "--elevated-pengu-setup", @"X:\s.exe", "--result", @"X:\out.json", "--no-self-install"
+                "--elevated-pengu-setup", @"X:\s.exe", "--sha256", "ABC123", "--result", @"X:\out.json", "--no-self-install"
             });
             Assert.Equal(@"X:\p", o.PenguDir);
             Assert.Equal(@"X:\c.json", o.CatalogPath);
             Assert.Equal(@"X:\r", o.ReleaseDir);
             Assert.Equal(@"X:\s.exe", o.ElevatedSetupPath);
+            Assert.Equal("ABC123", o.ElevatedSetupSha256);
             Assert.Equal(@"X:\out.json", o.ResultPath);
             Assert.True(o.NoSelfInstall);
-            Assert.Equal(11, o.RawArgs.Length);
+            Assert.Equal(13, o.RawArgs.Length);
         }
 
         [Fact]

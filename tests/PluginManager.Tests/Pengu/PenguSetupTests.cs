@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using PluginManager.Catalogs;
@@ -16,13 +17,24 @@ namespace PluginManager.Tests.Pengu
     public class PenguSetupTests
     {
         private const string Setup = @"C:\work\pengu-loader-v1.2.3-setup.exe";
+        private const string SetupName = "pengu-loader-v1.2.3-setup.exe";
+        private static readonly string Pin = new string('a', 64);
 
-        // Fake environment: the "setup" registers the install location, "--install" writes the IFEO value.
+        private static string Sha256Hex(byte[] bytes)
+        {
+            using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // Fake environment: a downloaded setup file and its pin; running the setup registers the install location,
+        // "--install" writes the IFEO value. The helper stages into a TempDir folder instead of %SystemRoot%\Temp.
         private class Env
         {
             public FakeProcesses Processes = new FakeProcesses();
             public FakeRegistry Registry = new FakeRegistry();
+            public FakeStaging Staging;
             public string Dir;
+            public string SetupPath;
+            public string Sha;
             public int SetupExit;
             public int InstallExit;
             public bool RegisterLocation = true;
@@ -32,9 +44,14 @@ namespace PluginManager.Tests.Pengu
             {
                 Dir = t.Sub("Pengu Loader");
                 File.WriteAllText(Path.Combine(Dir, "core.dll"), "x");
+                byte[] setupBytes = { 0x4D, 0x5A, 1, 2, 3 };
+                SetupPath = Path.Combine(t.Sub("download"), SetupName);
+                File.WriteAllBytes(SetupPath, setupBytes);
+                Sha = Sha256Hex(setupBytes);
+                Staging = new FakeStaging(t.Sub("protected"));
                 Processes.OnRun = r =>
                 {
-                    if (r.FileName == Setup)
+                    if (Path.GetFileName(r.FileName) == SetupName)
                     {
                         if (RegisterLocation)
                             Registry.Set(Hive.LocalMachine, PenguSetup.UninstallKey, "InstallLocation", Dir + "\\");
@@ -58,14 +75,19 @@ namespace PluginManager.Tests.Pengu
             {
                 var env = new Env(t);
                 var lines = new List<string>();
-                PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, lines.Add);
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, lines.Add);
 
                 Assert.True(result.Ok);
                 Assert.Null(result.FailedStep);
                 Assert.Equal(env.Dir, result.PenguDir);
                 Assert.Equal(PenguStatus.ExpectedDebugger(env.Dir), result.Debugger);
                 Assert.Equal(2, env.Processes.Requests.Count);
-                Assert.Equal(Setup, env.Processes.Requests[0].FileName);
+                // The setup runs from the helper's own protected copy, never from the downloaded file.
+                Assert.Equal(env.Staging.Staged.Single(), env.Processes.Requests[0].FileName);
+                Assert.NotEqual(env.SetupPath, env.Processes.Requests[0].FileName);
+                Assert.Equal(env.Staging.Staged, env.Staging.Removed);
+                Assert.False(File.Exists(env.Staging.Staged.Single()));
+                Assert.Contains(lines, l => l.Contains("SHA-256 of the copy matches " + env.Sha));
                 Assert.Contains("/VERYSILENT", env.Processes.Requests[0].Arguments);
                 Assert.Contains("/LOG=", env.Processes.Requests[0].Arguments);
                 Assert.False(env.Processes.Requests[0].Elevate);
@@ -87,7 +109,7 @@ namespace PluginManager.Tests.Pengu
                 // A locked config file makes PenguStatus.Read throw an IOException.
                 using (new FileStream(Path.Combine(env.Dir, "config"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
                 {
-                    PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, lines.Add);
+                    PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, lines.Add);
                     Assert.False(result.Ok);
                     Assert.Equal("verify", result.FailedStep);
                     Assert.Equal(-2, result.ExitCode);
@@ -102,7 +124,7 @@ namespace PluginManager.Tests.Pengu
             using (var t = new TempDir())
             {
                 var env = new Env(t) { SetupExit = 2 };
-                PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, s => { });
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, s => { });
                 Assert.False(result.Ok);
                 Assert.Equal("setup", result.FailedStep);
                 Assert.Equal(2, result.ExitCode);
@@ -116,7 +138,7 @@ namespace PluginManager.Tests.Pengu
             using (var t = new TempDir())
             {
                 var env = new Env(t) { RegisterLocation = false };
-                PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, s => { });
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, s => { });
                 Assert.False(result.Ok);
                 Assert.Equal("locate", result.FailedStep);
                 Assert.Single(env.Processes.Requests);
@@ -129,7 +151,7 @@ namespace PluginManager.Tests.Pengu
             using (var t = new TempDir())
             {
                 var env = new Env(t) { InstallExit = -1 };
-                PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, s => { });
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, s => { });
                 Assert.False(result.Ok);
                 Assert.Equal("activate", result.FailedStep);
                 Assert.Equal(-1, result.ExitCode);
@@ -142,7 +164,7 @@ namespace PluginManager.Tests.Pengu
             using (var t = new TempDir())
             {
                 var env = new Env(t) { WriteDebugger = false };
-                PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, s => { });
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, s => { });
                 Assert.False(result.Ok);
                 Assert.Equal("verify", result.FailedStep);
             }
@@ -156,7 +178,7 @@ namespace PluginManager.Tests.Pengu
                 var env = new Env(t);
                 env.Processes.OnRun = r => { throw new TimeoutException("too slow"); };
                 var lines = new List<string>();
-                PenguSetupResult result = PenguSetup.RunHelper(Setup, t.Sub("logs"), env.Processes, env.Registry, lines.Add);
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, lines.Add);
                 Assert.False(result.Ok);
                 Assert.Equal("setup", result.FailedStep);
                 Assert.Equal(-2, result.ExitCode);
@@ -165,13 +187,97 @@ namespace PluginManager.Tests.Pengu
         }
 
         [Fact]
-        public void HelperRequestQuotesPathsAndElevates()
+        public void RunHelper_RefusesACopyThatDoesNotMatchThePin()
         {
-            ProcessRequest r = PenguSetup.HelperRequest(@"C:\app\PluginManager.exe", @"C:\my work\setup.exe", @"C:\my work\result.json");
+            using (var t = new TempDir())
+            {
+                var env = new Env(t);
+                // The file was swapped after the normal-rights check: the helper's copy has other bytes.
+                env.Staging.AfterCopy = copy => File.WriteAllBytes(copy, new byte[] { 0x4D, 0x5A, 6, 6, 6 });
+                var lines = new List<string>();
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, lines.Add);
+
+                Assert.False(result.Ok);
+                Assert.Equal("setup", result.FailedStep);
+                Assert.Equal(PenguSetup.SetupHashMismatch, result.ExitCode);
+                Assert.Equal(-3, result.ExitCode);
+                Assert.Empty(env.Processes.Requests);
+                Assert.Equal(env.Staging.Staged, env.Staging.Removed);
+                Assert.Contains(lines, l => l.Contains("expected " + env.Sha) && l.Contains("not run"));
+            }
+        }
+
+        [Fact]
+        public void RunHelper_ComparesThePinIgnoringCaseAndRefusesAMissingPin()
+        {
+            using (var t = new TempDir())
+            {
+                var env = new Env(t);
+                Assert.True(PenguSetup.RunHelper(env.SetupPath, env.Sha.ToUpperInvariant(), t.Sub("logs"), env.Processes, env.Registry, env.Staging, s => { }).Ok);
+
+                var bare = new Env(t);
+                PenguSetupResult result = PenguSetup.RunHelper(bare.SetupPath, null, t.Sub("logs"), bare.Processes, bare.Registry, bare.Staging, s => { });
+                Assert.Equal(PenguSetup.SetupHashMismatch, result.ExitCode);
+                Assert.Empty(bare.Processes.Requests);
+            }
+        }
+
+        [Fact]
+        public void RunHelper_StagingFailureRunsNothing()
+        {
+            using (var t = new TempDir())
+            {
+                var env = new Env(t);
+                env.Staging.ThrowOnStage = new UnauthorizedAccessException("no access");
+                var lines = new List<string>();
+                PenguSetupResult result = PenguSetup.RunHelper(env.SetupPath, env.Sha, t.Sub("logs"), env.Processes, env.Registry, env.Staging, lines.Add);
+                Assert.False(result.Ok);
+                Assert.Equal("setup", result.FailedStep);
+                Assert.Equal(PenguSetup.SetupStagingFailed, result.ExitCode);
+                Assert.Empty(env.Processes.Requests);
+                Assert.Contains(lines, l => l.Contains("protected folder") && l.Contains("no access"));
+            }
+        }
+
+        [Fact]
+        public void HelperRequestQuotesPathsPassesThePinAndElevates()
+        {
+            ProcessRequest r = PenguSetup.HelperRequest(@"C:\app\PluginManager.exe", @"C:\my work\setup.exe", Pin, @"C:\my work\result.json",
+                (IntPtr)42);
             Assert.Equal(@"C:\app\PluginManager.exe", r.FileName);
-            Assert.Equal("--elevated-pengu-setup \"C:\\my work\\setup.exe\" --result \"C:\\my work\\result.json\"", r.Arguments);
+            Assert.Equal("--elevated-pengu-setup \"C:\\my work\\setup.exe\" --sha256 " + Pin + " --result \"C:\\my work\\result.json\"", r.Arguments);
             Assert.True(r.Elevate);
             Assert.Equal(600000, r.TimeoutMs);
+            Assert.Equal((IntPtr)42, r.OwnerWindow);
+
+            // The helper reads back exactly what was sent.
+            PluginManager.App.Options o = PluginManager.App.Options.Parse(new[]
+                { "--elevated-pengu-setup", @"C:\my work\setup.exe", "--sha256", Pin, "--result", @"C:\my work\result.json" });
+            Assert.Equal(@"C:\my work\setup.exe", o.ElevatedSetupPath);
+            Assert.Equal(Pin, o.ElevatedSetupSha256);
+            Assert.Equal(@"C:\my work\result.json", o.ResultPath);
+        }
+
+        [Fact]
+        public void ProtectedFolderGrantsOnlyAdministratorsAndSystemAndInheritsNothing()
+        {
+            System.Security.AccessControl.DirectorySecurity s = AdminOnlyStaging.FolderSecurity();
+            var admins = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null);
+            var system = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+
+            Assert.True(s.AreAccessRulesProtected);
+            Assert.Equal(admins, s.GetOwner(typeof(System.Security.Principal.SecurityIdentifier)));
+            var rules = s.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
+                .Cast<System.Security.AccessControl.FileSystemAccessRule>().ToList();
+            Assert.Equal(2, rules.Count);
+            Assert.All(rules, r =>
+            {
+                Assert.Equal(System.Security.AccessControl.AccessControlType.Allow, r.AccessControlType);
+                Assert.Equal(System.Security.AccessControl.FileSystemRights.FullControl, r.FileSystemRights);
+                Assert.False(r.IsInherited);
+            });
+            Assert.Contains(rules, r => admins.Equals(r.IdentityReference));
+            Assert.Contains(rules, r => system.Equals(r.IdentityReference));
         }
 
         [Fact]
@@ -192,10 +298,12 @@ namespace PluginManager.Tests.Pengu
                     File.WriteAllText(path, Json.Write(new PenguSetupResult { Ok = true, PenguDir = @"D:\P", Debugger = "dbg" }));
                     return 0;
                 };
-                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, t.Path, p);
+                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, Pin, t.Path, p, (IntPtr)7);
                 Assert.True(result.Ok);
                 Assert.Equal(@"D:\P", result.PenguDir);
                 Assert.Equal("dbg", result.Debugger);
+                Assert.Contains("--sha256 " + Pin, p.Requests[0].Arguments);
+                Assert.Equal((IntPtr)7, p.Requests[0].OwnerWindow);
             }
         }
 
@@ -205,7 +313,7 @@ namespace PluginManager.Tests.Pengu
             using (var t = new TempDir())
             {
                 var p = new FakeProcesses { OnRun = r => 5 };
-                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, t.Path, p);
+                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, Pin, t.Path, p);
                 Assert.False(result.Ok);
                 Assert.Equal("helper", result.FailedStep);
                 Assert.Equal(5, result.ExitCode);
@@ -219,7 +327,7 @@ namespace PluginManager.Tests.Pengu
             {
                 t.Write("pengu-setup-result.json", Json.Write(new PenguSetupResult { Ok = true }));
                 var p = new FakeProcesses { OnRun = r => 1 };
-                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, t.Path, p);
+                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, Pin, t.Path, p);
                 Assert.False(result.Ok);
                 Assert.Equal("helper", result.FailedStep);
             }
@@ -231,7 +339,7 @@ namespace PluginManager.Tests.Pengu
             using (var t = new TempDir())
             {
                 var p = new FakeProcesses { OnRun = r => { throw new TimeoutException(); } };
-                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, t.Path, p);
+                PenguSetupResult result = PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, Pin, t.Path, p);
                 Assert.False(result.Ok);
                 Assert.Equal("helper", result.FailedStep);
                 Assert.Equal(-2, result.ExitCode);
@@ -245,7 +353,7 @@ namespace PluginManager.Tests.Pengu
             {
                 var p = new FakeProcesses { CancelElevation = true };
                 Assert.Throws<ElevationCancelledException>(() =>
-                    PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, t.Path, p));
+                    PenguSetup.InstallAndActivate(@"C:\app\pm.exe", Setup, Pin, t.Path, p));
             }
         }
 
@@ -253,12 +361,13 @@ namespace PluginManager.Tests.Pengu
         public void SetActiveFalseRunsUninstallElevated()
         {
             var p = new FakeProcesses { OnRun = r => 0 };
-            int code = PenguSetup.SetActive(@"D:\Pengu Loader", false, p);
+            int code = PenguSetup.SetActive(@"D:\Pengu Loader", false, p, (IntPtr)9);
             Assert.Equal(0, code);
             Assert.Equal(@"D:\Pengu Loader\Pengu Loader.exe", p.Requests[0].FileName);
             Assert.Equal("--uninstall", p.Requests[0].Arguments);
             Assert.True(p.Requests[0].Elevate);
             Assert.Equal(60000, p.Requests[0].TimeoutMs);
+            Assert.Equal((IntPtr)9, p.Requests[0].OwnerWindow);
         }
 
         [Fact]

@@ -335,7 +335,7 @@ namespace PluginManager.UI
         {
             try
             {
-                Relaunch.Start(Application.ExecutablePath, _options.RawArgs, true);
+                Relaunch.Start(Application.ExecutablePath, _options.RawArgs, true, Handle);
                 _closing = true;
                 Close();
             }
@@ -369,7 +369,7 @@ namespace PluginManager.UI
         private async Task InstallPenguAsync()
         {
             if (!await ClearBlockersAsync()) return;
-            PenguSetupResult result = await _controller.InstallPenguAsync();
+            PenguSetupResult result = await _controller.InstallPenguAsync(Handle);
             if (result.Ok)
             {
                 _afterReload = () => Strings.Get("pengu.done");
@@ -386,7 +386,8 @@ namespace PluginManager.UI
             if (!turnOn && !Confirm(Strings.Get("pengu.disable.confirm"))) return;
             if (!await ClearBlockersAsync()) return;
 
-            await Task.Run(() => _controller.SetPenguActive(turnOn));
+            IntPtr owner = Handle;
+            await Task.Run(() => _controller.SetPenguActive(turnOn, owner));
 
             // The exit code is not trusted: the reloaded state decides whether it worked.
             _afterReload = () => _state.Pengu != null && _state.Pengu.Activated == turnOn ? null : Strings.Get("error.pengu.manual");

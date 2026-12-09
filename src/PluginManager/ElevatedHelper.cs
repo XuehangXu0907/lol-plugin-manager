@@ -16,7 +16,7 @@ namespace PluginManager
         public const int Failed = 1;
         public const int NoResult = 2;
 
-        public static int Run(Options options, string dataDir, IProcesses processes, IRegistry registry)
+        public static int Run(Options options, string dataDir, IProcesses processes, IRegistry registry, ISetupStaging staging)
         {
             PenguSetupResult result;
             try
@@ -24,7 +24,8 @@ namespace PluginManager
                 try { Directory.CreateDirectory(dataDir); } catch (Exception) { }
                 Log.Init(dataDir);
                 Log.Info("Elevated Pengu setup helper starting.");
-                result = PenguSetup.RunHelper(options.ElevatedSetupPath, dataDir, processes, registry, Log.Info);
+                result = PenguSetup.RunHelper(options.ElevatedSetupPath, options.ElevatedSetupSha256, dataDir, processes, registry,
+                    staging, Log.Info);
             }
             catch (Exception ex)
             {

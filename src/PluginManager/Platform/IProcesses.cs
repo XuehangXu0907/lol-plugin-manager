@@ -10,6 +10,9 @@ namespace PluginManager.Platform
         public string Arguments;
         public bool Elevate;
         public int TimeoutMs = 300000;
+
+        /// <summary>Window that owns the administrator prompt, so it opens in front of the app; zero for none.</summary>
+        public IntPtr OwnerWindow;
     }
 
     public class ElevationCancelledException : Exception
@@ -60,6 +63,13 @@ namespace PluginManager.Platform
             {
                 psi.UseShellExecute = true;
                 psi.Verb = "runas";
+                // ShellExecute only passes a parent window when error dialogs are allowed; without one the
+                // UAC prompt can open behind other windows after a long download.
+                if (request.OwnerWindow != IntPtr.Zero)
+                {
+                    psi.ErrorDialog = true;
+                    psi.ErrorDialogParentHandle = request.OwnerWindow;
+                }
             }
             else
             {

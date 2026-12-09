@@ -9,6 +9,9 @@ namespace PluginManager.App
         public string CatalogPath { get; set; }
         public string ReleaseDir { get; set; }
         public string ElevatedSetupPath { get; set; }
+
+        /// <summary>The pinned SHA-256 the elevated helper checks its own copy of the setup against.</summary>
+        public string ElevatedSetupSha256 { get; set; }
         public string ResultPath { get; set; }
         public bool NoSelfInstall { get; set; }
 
@@ -35,7 +38,7 @@ namespace PluginManager.App
                     continue;
                 }
                 bool takesValue = Is(flag, "--pengu-dir") || Is(flag, "--catalog") || Is(flag, "--release-dir")
-                    || Is(flag, "--elevated-pengu-setup") || Is(flag, "--result");
+                    || Is(flag, "--elevated-pengu-setup") || Is(flag, "--sha256") || Is(flag, "--result");
                 if (!takesValue) continue;
 
                 // A test flag always disables self-install, even when its value is missing (a mistyped manual run
@@ -51,6 +54,7 @@ namespace PluginManager.App
                 else if (Is(flag, "--catalog")) options.CatalogPath = value;
                 else if (Is(flag, "--release-dir")) options.ReleaseDir = value;
                 else if (Is(flag, "--elevated-pengu-setup")) options.ElevatedSetupPath = value;
+                else if (Is(flag, "--sha256")) options.ElevatedSetupSha256 = value;
                 else options.ResultPath = value;
             }
             return options;

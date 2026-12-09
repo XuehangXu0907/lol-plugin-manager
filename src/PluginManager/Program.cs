@@ -18,7 +18,8 @@ namespace PluginManager
         private static int Main(string[] args)
         {
             Options options = Options.Parse(args);
-            if (options.ElevatedSetupPath != null) return ElevatedHelper.Run(options, Settings.DataDir(), new WindowsProcesses(), new WindowsRegistry());
+            if (options.ElevatedSetupPath != null)
+                return ElevatedHelper.Run(options, Settings.DataDir(), new WindowsProcesses(), new WindowsRegistry(), new AdminOnlyStaging());
 
             string dataDir = Settings.DataDir();
             Log.Init(dataDir);

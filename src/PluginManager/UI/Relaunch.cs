@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -39,7 +40,8 @@ namespace PluginManager.UI
         }
 
         /// <summary>Starts exe with args; throws Win32Exception when it cannot start (or the administrator prompt is declined).</summary>
-        public static void Start(string exe, string[] args, bool asAdministrator = false)
+        /// <param name="ownerWindow">Owns the administrator prompt, so it opens in front of the app.</param>
+        public static void Start(string exe, string[] args, bool asAdministrator = false, IntPtr ownerWindow = default(IntPtr))
         {
             var info = new ProcessStartInfo
             {
@@ -48,7 +50,15 @@ namespace PluginManager.UI
                 WorkingDirectory = Path.GetDirectoryName(exe),
                 UseShellExecute = true
             };
-            if (asAdministrator) info.Verb = "runas";
+            if (asAdministrator)
+            {
+                info.Verb = "runas";
+                if (ownerWindow != IntPtr.Zero)
+                {
+                    info.ErrorDialog = true;
+                    info.ErrorDialogParentHandle = ownerWindow;
+                }
+            }
             Process.Start(info);
         }
 

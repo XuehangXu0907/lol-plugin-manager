@@ -221,7 +221,8 @@ namespace PluginManager.App
             return PenguSetup.RunningBlockers(_services.Processes);
         }
 
-        public async Task<PenguSetupResult> InstallPenguAsync()
+        /// <summary>ownerWindow owns the administrator prompt so it opens in front of the app.</summary>
+        public async Task<PenguSetupResult> InstallPenguAsync(IntPtr ownerWindow = default(IntPtr))
         {
             PenguPin pin = _state.Catalog == null ? null : _state.Catalog.Pengu;
             if (pin == null) throw new InvalidOperationException("The catalog has no Pengu Loader release.");
@@ -242,7 +243,8 @@ namespace PluginManager.App
             try
             {
                 PenguSetupResult result = await Task.Run(() =>
-                    PenguSetup.InstallAndActivate(_services.SelfExePath, setup, _services.WorkDir, _services.Processes)).ConfigureAwait(false);
+                    PenguSetup.InstallAndActivate(_services.SelfExePath, setup, pin.Sha256, _services.WorkDir, _services.Processes,
+                        ownerWindow)).ConfigureAwait(false);
                 Log.Info("Pengu setup result: ok = " + result.Ok + ", failedStep = " + (result.FailedStep ?? "-")
                     + ", exitCode = " + result.ExitCode + ", penguDir = " + (result.PenguDir ?? "-")
                     + ", debugger = " + (result.Debugger ?? "-"));
@@ -256,13 +258,13 @@ namespace PluginManager.App
         }
 
         // Returns Pengu Loader's exit code; -2 when the process timed out or could not start.
-        public int SetPenguActive(bool active)
+        public int SetPenguActive(bool active, IntPtr ownerWindow = default(IntPtr))
         {
             if (_state.Pengu == null) throw new InvalidOperationException("Pengu Loader was not found.");
             Log.Info((active ? "Activate" : "Deactivate") + " Pengu Loader in " + _state.Pengu.Dir);
             try
             {
-                int exit = PenguSetup.SetActive(_state.Pengu.Dir, active, _services.Processes);
+                int exit = PenguSetup.SetActive(_state.Pengu.Dir, active, _services.Processes, ownerWindow);
                 Log.Info("Pengu Loader exit code " + exit);
                 return exit;
             }

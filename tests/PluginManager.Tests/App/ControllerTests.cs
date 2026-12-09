@@ -343,11 +343,12 @@ namespace PluginManager.Tests.App
                 e.Processes.OnRun = r => 0;
                 Controller c = e.Controller();
                 await c.LoadAsync();
-                Assert.Equal(0, c.SetPenguActive(true));
+                Assert.Equal(0, c.SetPenguActive(true, (IntPtr)1234));
                 ProcessRequest req = e.Processes.Requests.Single();
                 Assert.Equal(e.PenguDir + "\\Pengu Loader.exe", req.FileName);
                 Assert.Equal("--install", req.Arguments);
                 Assert.True(req.Elevate);
+                Assert.Equal((IntPtr)1234, req.OwnerWindow);
 
                 e.Processes.OnRun = r => { throw new TimeoutException(); };
                 Assert.Equal(-2, c.SetPenguActive(false));
@@ -356,6 +357,45 @@ namespace PluginManager.Tests.App
                 e.Processes.CancelElevation = true;
                 Assert.Throws<ElevationCancelledException>(() => c.SetPenguActive(true));
             }
+        }
+
+        [Fact]
+        public async Task InstallPengu_PassesThePinAndTheOwnerWindowToTheHelper()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                byte[] setup = { 0x4D, 0x5A, 9, 9 };
+                string sha = PluginManager.Releases.Downloader.Sha256Of(WriteBytes(e.Dir.Path, "probe.bin", setup));
+                string catalog = Path.Combine(e.Dir.Path, "catalog.json");
+                File.WriteAllText(catalog, "{\"schema\":1,\"pengu\":{\"version\":\"1.2.3\",\"setupUrl\":\"https://x/setup.exe\",\"sha256\":\"" + sha +
+                    "\"},\"plugins\":[]}");
+                e.Options.CatalogPath = catalog;
+                e.Http.Files["https://x/setup.exe"] = setup;
+                e.Processes.OnRun = r =>
+                {
+                    string resultPath = r.Arguments.Substring(r.Arguments.IndexOf("--result \"") + 10).TrimEnd('"');
+                    File.WriteAllText(resultPath, PluginManager.Core.Json.Write(new PenguSetupResult { Ok = false, FailedStep = "setup", ExitCode = 1 }));
+                    return 1;
+                };
+                Controller c = e.Controller();
+                await c.LoadAsync();
+
+                PenguSetupResult result = await c.InstallPenguAsync((IntPtr)55);
+
+                Assert.False(result.Ok);
+                ProcessRequest req = e.Processes.Requests.Single();
+                Assert.Contains("--sha256 " + sha, req.Arguments);
+                Assert.True(req.Elevate);
+                Assert.Equal((IntPtr)55, req.OwnerWindow);
+                Assert.False(File.Exists(Path.Combine(e.Services.WorkDir, "pengu-loader-v1.2.3-setup.exe")));
+            }
+        }
+
+        private static string WriteBytes(string dir, string name, byte[] bytes)
+        {
+            string path = Path.Combine(dir, name);
+            File.WriteAllBytes(path, bytes);
+            return path;
         }
 
         [Fact]
