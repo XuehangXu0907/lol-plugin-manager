@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Threading.Tasks;
+using PluginManager.App;
+using PluginManager.Model;
+using PluginManager.Pengu;
+using PluginManager.Platform;
+using PluginManager.Releases;
+using PluginManager.Tests.Fakes;
+using Xunit;
+
+namespace PluginManager.Tests.App
+{
+    public class ControllerTests
+    {
+        private const string ApiUrl = "https://api.github.com/repos/XuehangXu0907/lobby-buddy/releases/latest";
+        private const string SelfApiUrl = "https://api.github.com/repos/" + AppInfo.Repo + "/releases/latest";
+
+        private class Env : IDisposable
+        {
+            public TempDir Dir = new TempDir();
+            public FakeRegistry Registry = new FakeRegistry();
+            public FakeProcesses Processes = new FakeProcesses();
+            public FakeHttp Http = new FakeHttp();
+            public FakeRecycleBin Bin = new FakeRecycleBin();
+            public string PenguDir;
+            public string PluginsDir;
+            public string ReleaseDir;
+            public Options Options = new Options();
+            public AppServices Services;
+
+            public Env(bool withPengu = true, bool localReleases = true)
+            {
+                ReleaseDir = Dir.Sub("releases");
+                if (withPengu)
+                {
+                    PenguDir = Dir.Sub("Pengu Loader");
+                    File.WriteAllText(Path.Combine(PenguDir, "core.dll"), "");
+                    PluginsDir = Path.Combine(PenguDir, "plugins");
+                    Options.PenguDir = PenguDir;
+                }
+                // The IFEO value points away from the fake folder (and from any real one) so it is never "activated".
+                Registry.Set(Hive.LocalMachine, PenguStatus.IfeoKey, "Debugger", "rundll32 \"X:\\NoSuch\\Pengu Loader\\core.dll\", #6000");
+                Services = new AppServices
+                {
+                    Registry = Registry,
+                    Processes = Processes,
+                    Http = Http,
+                    RecycleBin = Bin,
+                    Releases = localReleases ? (IReleaseSource)new LocalReleaseSource(ReleaseDir) : new GitHubReleaseSource(Http),
+                    ManagerReleases = null,
+                    UsualPenguDirs = new List<string>(),
+                    SelfExePath = Path.Combine(Dir.Path, "PluginManager.exe"),
+                    WorkDir = Path.Combine(Dir.Path, "work"),
+                    SettingsPath = Path.Combine(Dir.Path, "settings", "settings.json")
+                };
+            }
+
+            public void Dispose() { Dir.Dispose(); }
+
+            public Controller Controller()
+            {
+                return new Controller(Services, Options);
+            }
+
+            public void InstalledRoomShuffle(string version)
+            {
+                string folder = Path.Combine(PluginsDir, "room-shuffle");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "index.js"), "export const VERSION = '" + version + "'");
+            }
+
+            public void Release(string version)
+            {
+                ZipFixture.MakePluginZip(ReleaseDir, "lobby-buddy-v" + version + ".zip", "lobby-buddy", version);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_ShowsOutdatedRowFromLocalReleases()
+        {
+            using (var e = new Env())
+            {
+                e.InstalledRoomShuffle("1.3.0");
+                e.Release("1.4.0");
+                ViewState state = await e.Controller().LoadAsync();
+
+                Assert.NotNull(state.Pengu);
+                Assert.Equal(e.PenguDir, state.Pengu.Dir);
+                Assert.Equal(e.PluginsDir, state.PluginsDir);
+                PluginRow row = state.CatalogRows.Single();
+                Assert.Equal(RowState.Outdated, row.State);
+                Assert.True(row.FoundUnderOldName);
+                Assert.True(row.CanUpdate);
+                Assert.False(state.Offline);
+                Assert.Null(state.ManagerUpdate);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_Offline_StillListsInstalledPlugins()
+        {
+            using (var e = new Env(localReleases: false))
+            {
+                e.Http.AllFail = true;
+                e.InstalledRoomShuffle("1.3.0");
+                ViewState state = await e.Controller().LoadAsync();
+
+                Assert.True(state.Offline);
+                Assert.True(state.UsedBuiltInCatalog);
+                PluginRow row = state.CatalogRows.Single();
+                Assert.Equal(RowState.Unknown, row.State);
+                Assert.True(row.CanToggle);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_RateLimited_TreatedAsOffline()
+        {
+            using (var e = new Env(localReleases: false))
+            {
+                e.Http.FailWith[ApiUrl] = 403;
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.True(state.Offline);
+                Assert.Equal(RowState.Unknown, state.CatalogRows.Single().State);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_ManagerCheckFailureDoesNotSetOffline()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                e.Services.ManagerReleases = new GitHubReleaseSource(e.Http);
+                e.Http.FailWith[SelfApiUrl] = 500;
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.False(state.Offline);
+                Assert.Null(state.ManagerUpdate);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_ManagerUpdateOnlyWhenNewer()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                e.Services.ManagerReleases = new GitHubReleaseSource(e.Http);
+                e.Http.Strings[SelfApiUrl] = Release("v99.0.0");
+                ViewState newer = await e.Controller().LoadAsync();
+                Assert.NotNull(newer.ManagerUpdate);
+                Assert.Equal("99.0.0", newer.ManagerUpdate.Version.ToString());
+
+                e.Http.Strings[SelfApiUrl] = Release("v" + AppInfo.Version);
+                ViewState same = await e.Controller().LoadAsync();
+                Assert.Null(same.ManagerUpdate);
+            }
+        }
+
+        private static string Release(string tag)
+        {
+            return "{\"tag_name\":\"" + tag + "\",\"assets\":[{\"name\":\"" + SelfUpdate.AssetName +
+                "\",\"browser_download_url\":\"https://x/" + SelfUpdate.AssetName + "\"}]}";
+        }
+
+        [Fact]
+        public async Task LoadAsync_NoPengu_NoPluginButtons()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                e.Release("1.4.0");
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.Null(state.Pengu);
+                Assert.Null(state.PluginsDir);
+                Assert.All(state.CatalogRows.Concat(state.OtherRows), r =>
+                {
+                    Assert.False(r.CanInstall);
+                    Assert.False(r.CanUpdate);
+                    Assert.False(r.CanToggle);
+                    Assert.False(r.CanRemove);
+                });
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_PenguDirOptionNotAPenguFolder_MeansNotFound()
+        {
+            using (var e = new Env())
+            {
+                e.Options.PenguDir = e.Dir.Sub("empty");
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.Null(state.Pengu);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_UnreadablePluginsFolder_ShowsNoInstalledPlugins()
+        {
+            using (var e = new Env())
+            {
+                // A file where the plugins folder should be makes the scan fail with an IO error.
+                File.WriteAllText(e.PluginsDir, "not a folder");
+                e.Release("1.4.0");
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.NotNull(state.Pengu);
+                Assert.Empty(state.OtherRows);
+                Assert.Null(state.CatalogRows.Single().Installed);
+            }
+        }
+
+        [Fact]
+        public async Task PenguDirOptionWinsOverIfeo()
+        {
+            using (var e = new Env())
+            {
+                string other = e.Dir.Sub("Other Pengu");
+                File.WriteAllText(Path.Combine(other, "core.dll"), "");
+                e.Registry.Set(Hive.LocalMachine, PenguStatus.IfeoKey, "Debugger", "rundll32 \"" + other + "\\core.dll\", #6000");
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.Equal(e.PenguDir, state.Pengu.Dir);
+                Assert.False(state.Pengu.Activated);
+            }
+        }
+
+        [Fact]
+        public async Task UpdateAll_InstallsNewVersion()
+        {
+            using (var e = new Env())
+            {
+                e.InstalledRoomShuffle("1.3.0");
+                e.Release("1.4.0");
+                Controller c = e.Controller();
+                await c.LoadAsync();
+                await c.UpdateAllAsync();
+
+                string text = File.ReadAllText(Path.Combine(e.PluginsDir, "lobby-buddy", "index.js"));
+                Assert.Contains("1.4.0", text);
+                Assert.False(Directory.Exists(Path.Combine(e.PluginsDir, "room-shuffle")));
+                Assert.Empty(Directory.GetFiles(e.Services.WorkDir)); // the downloaded zip is removed
+                ViewState after = await c.LoadAsync();
+                Assert.Equal(RowState.Current, after.CatalogRows.Single().State);
+            }
+        }
+
+        [Fact]
+        public async Task Install_BadZip_PassesThroughAndRemovesDownload()
+        {
+            using (var e = new Env())
+            {
+                ZipFixture.MakeRawZip(e.ReleaseDir, "lobby-buddy-v1.4.0.zip", ("wrong/index.js", "x"));
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                await Assert.ThrowsAsync<PluginManager.Plugins.BadPluginZipException>(() => c.InstallOrUpdateAsync(state.CatalogRows.Single()));
+                Assert.Empty(Directory.GetFiles(e.Services.WorkDir));
+            }
+        }
+
+        [Fact]
+        public async Task Install_ReadOnlyPluginsFolder_ThrowsNeedsAdmin()
+        {
+            using (var e = new Env())
+            {
+                Directory.CreateDirectory(e.PluginsDir);
+                e.Release("1.4.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                PluginRow row = state.CatalogRows.Single();
+
+                var sid = WindowsIdentity.GetCurrent().User;
+                var rule = new FileSystemAccessRule(sid, FileSystemRights.Write, AccessControlType.Deny);
+                var info = new DirectoryInfo(e.PluginsDir);
+                DirectorySecurity acl = info.GetAccessControl();
+                acl.AddAccessRule(rule);
+                info.SetAccessControl(acl);
+                try
+                {
+                    var ex = await Assert.ThrowsAsync<NeedsAdminException>(() => c.InstallOrUpdateAsync(row));
+                    Assert.Equal(e.PluginsDir, ex.Path);
+                }
+                finally
+                {
+                    acl = info.GetAccessControl();
+                    acl.RemoveAccessRule(rule);
+                    info.SetAccessControl(acl);
+                }
+                Assert.Empty(Directory.GetFileSystemEntries(e.PluginsDir));
+            }
+        }
+
+        [Fact]
+        public void SetPenguDirRejectsNonPenguFolder()
+        {
+            using (var e = new Env())
+            {
+                Controller c = e.Controller();
+                Assert.False(c.SetPenguDir(e.Dir.Sub("empty")));
+                Assert.False(File.Exists(e.Services.SettingsPath));
+
+                Assert.True(c.SetPenguDir(e.PenguDir));
+                Assert.Equal(e.PenguDir, Settings.Load(e.Services.SettingsPath).PenguDir);
+            }
+        }
+
+        [Fact]
+        public async Task SetPenguActive_RunsPenguLoaderElevated()
+        {
+            using (var e = new Env())
+            {
+                e.Processes.OnRun = r => 0;
+                Controller c = e.Controller();
+                await c.LoadAsync();
+                Assert.Equal(0, c.SetPenguActive(true));
+                ProcessRequest req = e.Processes.Requests.Single();
+                Assert.Equal(e.PenguDir + "\\Pengu Loader.exe", req.FileName);
+                Assert.Equal("--install", req.Arguments);
+                Assert.True(req.Elevate);
+
+                e.Processes.OnRun = r => { throw new TimeoutException(); };
+                Assert.Equal(-2, c.SetPenguActive(false));
+
+                e.Processes.OnRun = r => 0;
+                e.Processes.CancelElevation = true;
+                Assert.Throws<ElevationCancelledException>(() => c.SetPenguActive(true));
+            }
+        }
+
+        [Fact]
+        public async Task RunningBlockers_ListsRunningProcesses()
+        {
+            using (var e = new Env())
+            {
+                Assert.Empty(e.Controller().RunningBlockers());
+                e.Processes.Running.Add("LeagueClientUx");
+                Assert.Equal(new[] { "LeagueClientUx" }, e.Controller().RunningBlockers());
+                await Task.CompletedTask;
+            }
+        }
+
+        [Fact]
+        public async Task ApplyManagerUpdate_DoesNothingWithoutUpdate()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                File.WriteAllText(e.Services.SelfExePath, "old");
+                Controller c = e.Controller();
+                await c.LoadAsync();
+                await c.ApplyManagerUpdateAsync();
+                Assert.Equal("old", File.ReadAllText(e.Services.SelfExePath));
+                Assert.DoesNotContain(e.Http.Requests, u => u.Contains(SelfUpdate.AssetName));
+            }
+        }
+
+        [Fact]
+        public async Task ApplyManagerUpdate_ReplacesExe()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                e.Services.ManagerReleases = new GitHubReleaseSource(e.Http);
+                e.Http.Strings[SelfApiUrl] = Release("v99.0.0");
+                e.Http.Files["https://x/" + SelfUpdate.AssetName] = new byte[] { 1, 2, 3 };
+                File.WriteAllText(e.Services.SelfExePath, "old");
+                Controller c = e.Controller();
+                await c.LoadAsync();
+                await c.ApplyManagerUpdateAsync();
+                Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(e.Services.SelfExePath));
+            }
+        }
+    }
+}

@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using PluginManager.Catalogs;
+using PluginManager.Model;
+using PluginManager.Pengu;
+using PluginManager.Plugins;
+using PluginManager.Platform;
+using PluginManager.Releases;
+
+namespace PluginManager.App
+{
+    /// <summary>UI-free brain of the manager: loads the state and runs every action. The window only renders ViewState.</summary>
+    public class Controller
+    {
+        // Exit code reported when Pengu Loader's own process could not run to completion.
+        private const int ProcessFailure = -2;
+
+        private readonly AppServices _services;
+        private readonly Options _options;
+        private ViewState _state = new ViewState();
+
+        public Controller(AppServices services, Options options)
+        {
+            _services = services;
+            _options = options;
+        }
+
+        public async Task<ViewState> LoadAsync()
+        {
+            var state = new ViewState();
+            Settings settings = Settings.Load(_services.SettingsPath);
+
+            string dir = FindPenguDir(settings);
+            Log.Info("Pengu Loader folder: " + (dir ?? "(not found)"));
+            if (dir != null)
+            {
+                state.Pengu = ReadPengu(dir);
+                state.PluginsDir = Path.Combine(dir, "plugins");
+            }
+
+            CatalogLoad load = await CatalogLoader.LoadAsync(_services.Http, _options.CatalogPath).ConfigureAwait(false);
+            state.Catalog = load.Catalog;
+            state.UsedBuiltInCatalog = load.UsedBuiltIn;
+            state.NewerCatalogSchema = load.NewerSchemaSeen;
+            Log.Info("Catalog: " + load.Catalog.Plugins.Count + " plugin(s)"
+                + (load.UsedBuiltIn ? ", built-in copy" : "")
+                + (load.Error != null ? ", note: " + load.Error : ""));
+
+            List<InstalledPlugin> installed = Scan(state.PluginsDir);
+            Log.Info("Installed plugins: " + installed.Count);
+
+            Task<ReleaseInfo> managerTask = QueryManagerAsync();
+            ReleaseQuery[] queries = await Task.WhenAll(load.Catalog.Plugins.Select(QueryPluginAsync)).ConfigureAwait(false);
+            state.ManagerUpdate = await managerTask.ConfigureAwait(false);
+
+            var latest = new Dictionary<string, ReleaseInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (ReleaseQuery q in queries)
+            {
+                if (q.Failed) state.Offline = true;
+                if (q.Release != null) latest[q.Id] = q.Release;
+            }
+
+            bool penguFound = state.Pengu != null;
+            state.CatalogRows = PluginListModel.CatalogRows(load.Catalog, installed, latest, penguFound);
+            state.OtherRows = PluginListModel.OtherRows(load.Catalog, installed, penguFound);
+            Log.Info("Rows: " + state.CatalogRows.Count + " catalog, " + state.OtherRows.Count + " other; offline = " + state.Offline);
+
+            _state = state;
+            return state;
+        }
+
+        // An explicit --pengu-dir is used as-is when it is a Pengu folder; there is no fallback to the locator.
+        private string FindPenguDir(Settings settings)
+        {
+            if (!string.IsNullOrEmpty(_options.PenguDir))
+                return PenguLocator.IsPenguDir(_options.PenguDir) ? _options.PenguDir : null;
+            return new PenguLocator(_services.Registry, _services.Processes, _services.UsualPenguDirs).Find(settings.PenguDir);
+        }
+
+        private PenguInfo ReadPengu(string dir)
+        {
+            try
+            {
+                PenguInfo info = PenguStatus.Read(dir, _services.Registry);
+                Log.Info("Pengu: version " + (info.Version ?? "?") + ", activated = " + info.Activated);
+                return info;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Log.Error("Could not read the Pengu Loader status.", ex);
+                return new PenguInfo { Dir = dir };
+            }
+        }
+
+        private static List<InstalledPlugin> Scan(string pluginsDir)
+        {
+            if (pluginsDir == null) return new List<InstalledPlugin>();
+            try
+            {
+                return PluginScanner.Scan(pluginsDir);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Log.Error("Could not scan " + pluginsDir, ex);
+                return new List<InstalledPlugin>();
+            }
+        }
+
+        private class ReleaseQuery
+        {
+            public string Id;
+            public ReleaseInfo Release;
+            public bool Failed;
+        }
+
+        private async Task<ReleaseQuery> QueryPluginAsync(CatalogPlugin plugin)
+        {
+            var result = new ReleaseQuery { Id = plugin.Id };
+            try
+            {
+                result.Release = await _services.Releases.GetLatestAsync(plugin.Repo, plugin.Asset).ConfigureAwait(false);
+                Log.Info("Latest " + plugin.Id + ": " + (result.Release == null ? "(none)" : result.Release.Version.ToString()));
+            }
+            catch (HttpFailureException ex)
+            {
+                result.Failed = true;
+                Log.Error("Release query for " + plugin.Id + " failed.", ex);
+            }
+            return result;
+        }
+
+        // A failed or unusable self-update check is only logged: it never makes the manager "offline".
+        private async Task<ReleaseInfo> QueryManagerAsync()
+        {
+            if (_services.ManagerReleases == null) return null;
+            try
+            {
+                ReleaseInfo release = await _services.ManagerReleases.GetLatestAsync(AppInfo.Repo, SelfUpdate.AssetName).ConfigureAwait(false);
+                if (release != null && SelfUpdate.IsNewer(release))
+                {
+                    Log.Info("Manager update available: " + release.Version);
+                    return release;
+                }
+                Log.Info("Manager is up to date.");
+            }
+            catch (HttpFailureException ex)
+            {
+                Log.Error("Manager update check failed.", ex);
+            }
+            return null;
+        }
+
+        public async Task InstallOrUpdateAsync(PluginRow row)
+        {
+            if (row.Entry == null || row.Latest == null) throw new InvalidOperationException("The row has nothing to install.");
+            string pluginsDir = _state.PluginsDir;
+            if (pluginsDir == null) throw new InvalidOperationException("Pengu Loader was not found.");
+
+            Log.Info("Install " + row.Entry.Id + " " + row.Latest.Version + " into " + pluginsDir);
+            string zip = null;
+            try
+            {
+                zip = await Downloader.FetchAsync(_services.Http, row.Latest, _services.WorkDir).ConfigureAwait(false);
+                Log.Info("Downloaded " + zip);
+                string folder = row.Entry.Folder;
+                IEnumerable<string> formerly = row.Entry.FormerlyOrEmpty;
+                await Task.Run(() => PluginOps.InstallFromZip(pluginsDir, folder, formerly, zip)).ConfigureAwait(false);
+                Log.Info("Installed " + row.Entry.Id + " " + row.Latest.Version);
+            }
+            catch (PluginAccessDeniedException ex)
+            {
+                Log.Error("Access denied for " + ex.Path, ex);
+                throw new NeedsAdminException(ex.Path, ex);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Install of " + row.Entry.Id + " failed.", ex);
+                throw;
+            }
+            finally
+            {
+                TryDelete(zip);
+            }
+        }
+
+        // One after another; stops at the first error, which passes through.
+        public async Task UpdateAllAsync()
+        {
+            foreach (PluginRow row in PluginListModel.Updatable(_state.CatalogRows.Concat(_state.OtherRows)))
+                await InstallOrUpdateAsync(row).ConfigureAwait(false);
+        }
+
+        public void SetEnabled(PluginRow row, bool enabled)
+        {
+            Log.Info((enabled ? "Enable " : "Disable ") + row.Key);
+            try
+            {
+                PluginOps.SetEnabled(row.Installed, enabled);
+            }
+            catch (PluginAccessDeniedException ex)
+            {
+                Log.Error("Access denied for " + ex.Path, ex);
+                throw new NeedsAdminException(ex.Path, ex);
+            }
+        }
+
+        public void Remove(PluginRow row)
+        {
+            Log.Info("Remove " + row.Key);
+            PluginOps.Remove(row.Installed, _services.RecycleBin);
+        }
+
+        public List<string> RunningBlockers()
+        {
+            return PenguSetup.RunningBlockers(_services.Processes);
+        }
+
+        public async Task<PenguSetupResult> InstallPenguAsync()
+        {
+            PenguPin pin = _state.Catalog == null ? null : _state.Catalog.Pengu;
+            if (pin == null) throw new InvalidOperationException("The catalog has no Pengu Loader release.");
+
+            string setup = null;
+            try
+            {
+                Log.Info("Downloading Pengu Loader " + pin.Version + " from " + pin.SetupUrl);
+                setup = await PenguSetup.DownloadSetupAsync(_services.Http, pin, _services.WorkDir).ConfigureAwait(false);
+                Log.Info("Downloaded " + setup + "; SHA-256 matches " + pin.Sha256);
+            }
+            catch (Exception ex) when (ex is HttpFailureException || ex is ChecksumMismatchException)
+            {
+                Log.Error("Pengu Loader download failed.", ex);
+                throw;
+            }
+
+            try
+            {
+                PenguSetupResult result = await Task.Run(() =>
+                    PenguSetup.InstallAndActivate(_services.SelfExePath, setup, _services.WorkDir, _services.Processes)).ConfigureAwait(false);
+                Log.Info("Pengu setup result: ok = " + result.Ok + ", failedStep = " + (result.FailedStep ?? "-")
+                    + ", exitCode = " + result.ExitCode + ", penguDir = " + (result.PenguDir ?? "-")
+                    + ", debugger = " + (result.Debugger ?? "-"));
+                if (result.Ok) SetPenguDir(result.PenguDir);
+                return result;
+            }
+            finally
+            {
+                TryDelete(setup);
+            }
+        }
+
+        // Returns Pengu Loader's exit code; -2 when the process timed out or could not start.
+        public int SetPenguActive(bool active)
+        {
+            if (_state.Pengu == null) throw new InvalidOperationException("Pengu Loader was not found.");
+            Log.Info((active ? "Activate" : "Deactivate") + " Pengu Loader in " + _state.Pengu.Dir);
+            try
+            {
+                int exit = PenguSetup.SetActive(_state.Pengu.Dir, active, _services.Processes);
+                Log.Info("Pengu Loader exit code " + exit);
+                return exit;
+            }
+            catch (Exception ex) when (ex is TimeoutException || ex is Win32Exception)
+            {
+                Log.Error("Pengu Loader could not be run.", ex);
+                return ProcessFailure;
+            }
+        }
+
+        public bool SetPenguDir(string dir)
+        {
+            if (!PenguLocator.IsPenguDir(dir)) return false;
+            try
+            {
+                Settings settings = Settings.Load(_services.SettingsPath);
+                settings.PenguDir = dir;
+                settings.Save(_services.SettingsPath);
+                Log.Info("Saved Pengu Loader folder: " + dir);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Log.Error("Could not save settings.", ex);
+                return false;
+            }
+        }
+
+        // Applies the update found by the last LoadAsync; restarting is the UI's job.
+        public async Task ApplyManagerUpdateAsync()
+        {
+            ReleaseInfo release = _state.ManagerUpdate;
+            if (release == null) return;
+            Log.Info("Applying manager update " + release.Version + " to " + _services.SelfExePath);
+            try
+            {
+                await SelfUpdate.ApplyAsync(_services.Http, release, _services.SelfExePath).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Manager update failed.", ex);
+                throw;
+            }
+        }
+
+        private static void TryDelete(string path)
+        {
+            try { if (path != null && File.Exists(path)) File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}
