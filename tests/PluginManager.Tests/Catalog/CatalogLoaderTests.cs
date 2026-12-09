@@ -134,6 +134,17 @@ namespace PluginManager.Tests.Catalogs
         }
 
         [Fact]
+        public async Task IgnoresNewerSchemaWithIncompatibleShape()
+        {
+            var http = new FakeHttp();
+            http.Strings[AppInfo.CatalogUrl] = "{\"schema\":2,\"plugins\":\"changed\"}";
+            var load = await CatalogLoader.LoadAsync(http, null);
+            Assert.True(load.UsedBuiltIn);
+            Assert.True(load.NewerSchemaSeen);
+            Assert.Equal("lobby-buddy", load.Catalog.Plugins[0].Id);
+        }
+
+        [Fact]
         public async Task OverridePathWins()
         {
             using (var dir = new TempDir())

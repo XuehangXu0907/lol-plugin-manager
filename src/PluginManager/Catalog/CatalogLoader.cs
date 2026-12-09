@@ -88,15 +88,35 @@ namespace PluginManager.Catalogs
             try
             {
                 string json = await http.GetStringAsync(AppInfo.CatalogUrl).ConfigureAwait(false);
-                Catalog remote = Parse(json);
-                if (remote.Schema > AppInfo.CatalogSchema)
-                    return BuiltInWith("Catalog schema " + remote.Schema + " is newer than this app supports.", true);
-                return new CatalogLoad { Catalog = remote };
+                // Read only the schema number first: a newer catalog may have a shape this version cannot validate.
+                int schema = ReadSchema(json);
+                if (schema > AppInfo.CatalogSchema)
+                    return BuiltInWith("Catalog schema " + schema + " is newer than this app supports.", true);
+                return new CatalogLoad { Catalog = Parse(json) };
             }
             catch (Exception ex) when (ex is CatalogException || ex is HttpFailureException)
             {
                 return BuiltInWith(ex.Message, false);
             }
+        }
+
+        private static int ReadSchema(string json)
+        {
+            try
+            {
+                SchemaOnly head = Json.Parse<SchemaOnly>(json);
+                return head == null ? 0 : head.Schema;
+            }
+            catch (FormatException)
+            {
+                return 0; // Not readable as JSON; Parse reports the real error.
+            }
+        }
+
+        [System.Runtime.Serialization.DataContract]
+        private class SchemaOnly
+        {
+            [System.Runtime.Serialization.DataMember(Name = "schema")] public int Schema { get; set; }
         }
 
         private static CatalogLoad BuiltInWith(string error, bool newerSchema)
