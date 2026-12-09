@@ -1,0 +1,332 @@
+# End-to-end smoke test: drives the real PluginManager.exe on FAKE Pengu folders with UI Automation.
+# Safety: the exe is only started with --pengu-dir pointing under -Root; the real D:\Pengu Loader and the
+# IFEO value are only read (before and after) and must not change. Never clicks pengu-install / pengu-toggle.
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string]$Root,
+    [string]$ShotDir = 'E:\tmp\plm-shots'
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class PlmNative
+{
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern IntPtr VirtualAllocEx(IntPtr h, IntPtr addr, UIntPtr size, uint type, uint protect);
+    [DllImport("kernel32.dll")] static extern bool VirtualFreeEx(IntPtr h, IntPtr addr, UIntPtr size, uint type);
+    [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, UIntPtr size, out UIntPtr read);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+    static readonly uint WM_GETCONTROLNAME = RegisterWindowMessage("WM_GETCONTROLNAME");
+
+    // Reads System.Windows.Forms.Control.Name of a WinForms control that lives in another process.
+    public static string GetControlName(IntPtr hwnd)
+    {
+        const int capacity = 256;
+        uint pid;
+        GetWindowThreadProcessId(hwnd, out pid);
+        // VM_OPERATION (0x8) | VM_READ (0x10) | VM_WRITE (0x20)
+        IntPtr proc = OpenProcess(0x38, false, pid);
+        if (proc == IntPtr.Zero) return null;
+        IntPtr remote = IntPtr.Zero;
+        try
+        {
+            remote = VirtualAllocEx(proc, IntPtr.Zero, (UIntPtr)(capacity * 2), 0x3000, 0x04);
+            if (remote == IntPtr.Zero) return null;
+            SendMessage(hwnd, WM_GETCONTROLNAME, (IntPtr)capacity, remote);
+            byte[] buf = new byte[capacity * 2];
+            UIntPtr read;
+            if (!ReadProcessMemory(proc, remote, buf, (UIntPtr)buf.Length, out read)) return null;
+            string s = Encoding.Unicode.GetString(buf);
+            int nul = s.IndexOf('\0');
+            return nul >= 0 ? s.Substring(0, nul) : s;
+        }
+        finally
+        {
+            if (remote != IntPtr.Zero) VirtualFreeEx(proc, remote, UIntPtr.Zero, 0x8000);
+            CloseHandle(proc);
+        }
+    }
+}
+'@
+
+# Report real pixel sizes so screenshots are not cropped on scaled displays.
+[void][PlmNative]::SetProcessDPIAware()
+$script:failed = 0
+function Pass($name) { Write-Host "PASS $name" }
+function Fail($name, $detail) { $script:failed++; Write-Host "FAIL ${name}: $detail" }
+function Check($name, [bool]$ok, $detail) { if ($ok) { Pass $name } else { Fail $name $detail } }
+
+# ---- read-only snapshots of the real install and IFEO ----
+function Get-Listing($dir) {
+    $out = New-Object System.Collections.Generic.List[string]
+    $walk = $null
+    $walk = {
+        param($path)
+        $di = New-Object System.IO.DirectoryInfo($path)
+        foreach ($e in ($di.GetFileSystemInfos() | Sort-Object Name)) {
+            $isLink = ($e.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+            $isDir = $e -is [System.IO.DirectoryInfo]
+            $size = if ($isDir) { 0 } else { $e.Length }
+            $out.Add(("{0}|{1}|{2}|{3}|link={4}" -f $e.FullName, $(if ($isDir) { 'D' } else { 'F' }), $size, $e.LastWriteTimeUtc.Ticks, $isLink))
+            if ($isDir -and -not $isLink) { & $walk $e.FullName }   # never follow junctions
+        }
+    }
+    if (Test-Path -LiteralPath $dir) { & $walk $dir }
+    return ,$out.ToArray()
+}
+function Get-Ifeo {
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+    $key = $base.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\LeagueClientUx.exe', $false)
+    if ($key -eq $null) { return '<no key>' }
+    $v = $key.GetValue('Debugger', '<no value>')
+    $key.Close()
+    return [string]$v
+}
+
+# ---- UI Automation helpers ----
+function Get-Windows($proc) {
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
+    return @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))
+}
+function Get-NamedControls($window) {
+    $map = @{}
+    $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($el in $all) {
+        $h = 0
+        try { $h = $el.Current.NativeWindowHandle } catch { continue }
+        if ($h -eq 0) { continue }
+        $n = [PlmNative]::GetControlName([IntPtr]$h)
+        if ($n) { $map[$n] = $el }
+    }
+    return $map
+}
+function Get-MainWindow($proc, $timeoutSec) {
+    $end = (Get-Date).AddSeconds($timeoutSec)
+    while ((Get-Date) -lt $end) {
+        $proc.Refresh()
+        if ($proc.HasExited) { throw "app exited early (code $($proc.ExitCode))" }
+        if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { return [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle) }
+        Start-Sleep -Milliseconds 300
+    }
+    throw 'main window did not appear'
+}
+# Windows of the app other than the main one. A modal dialog is owned by the main window, so UI Automation
+# lists it as a Window descendant of the main window; top-level ones are included too.
+function Get-OtherWindows($proc, $main) {
+    $mainHandle = $main.Current.NativeWindowHandle
+    $found = @{}
+    $candidates = @(Get-Windows $proc)
+    $candidates += @($main.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window))))
+    foreach ($w in $candidates) {
+        $h = $w.Current.NativeWindowHandle
+        if ($h -ne 0 -and $h -ne $mainHandle -and -not $found.ContainsKey($h)) { $found[$h] = $w }
+    }
+    return @($found.Values)
+}
+# Any other window means an error prompt (the Remove confirm dialog is handled separately).
+function Assert-NoExtraWindow($proc, $main) {
+    foreach ($w in (Get-OtherWindows $proc $main)) {
+        throw "unexpected window '$($w.Current.Name)' appeared (error prompt?)"
+    }
+}
+function Wait-Until($proc, $main, $timeoutSec, [scriptblock]$cond, $what) {
+    $end = (Get-Date).AddSeconds($timeoutSec)
+    while ((Get-Date) -lt $end) {
+        if ($proc.HasExited) { throw "app exited while waiting for $what" }
+        if (& $cond) { return }
+        Assert-NoExtraWindow $proc $main
+        Start-Sleep -Milliseconds 300
+    }
+    throw "timeout waiting for $what"
+}
+function Wait-Enabled($proc, $main, $timeoutSec) {
+    Wait-Until $proc $main $timeoutSec { $main.Current.IsEnabled } 'window to be enabled again'
+}
+function Wait-Control($proc, $main, $name, $timeoutSec) {
+    $found = $null
+    Wait-Until $proc $main $timeoutSec {
+        $m = Get-NamedControls $main
+        if ($m.ContainsKey($name)) { $script:ctl = $m[$name]; return $true }
+        return $false
+    } "control '$name'"
+    return $script:ctl
+}
+function Click-Element($el) {
+    $pat = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke() }
+    else { [void][PlmNative]::PostMessage([IntPtr]$el.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) }
+}
+# PrintWindow renders the window itself, so another window on top of it cannot end up in the picture.
+function Save-Shot($main, $path) {
+    New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+    $h = [IntPtr]$main.Current.NativeWindowHandle
+    $rect = New-Object PlmNative+RECT
+    [void][PlmNative]::GetWindowRect($h, [ref]$rect)
+    $w = $rect.Right - $rect.Left; $ht = $rect.Bottom - $rect.Top
+    $bmp = New-Object System.Drawing.Bitmap($w, $ht)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $hdc = $g.GetHdc()
+    $ok = [PlmNative]::PrintWindow($h, $hdc, 2)
+    $g.ReleaseHdc($hdc); $g.Dispose()
+    $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    if (-not $ok) { Write-Host "Warning: PrintWindow returned false for $path" }
+    Write-Host "Screenshot: $path"
+}
+function Start-App($exe, [string[]]$argList) {
+    # Safety: every start must name a fake folder via --pengu-dir.
+    $i = [array]::IndexOf($argList, '--pengu-dir')
+    if ($i -lt 0 -or $i + 1 -ge $argList.Length) { throw 'refusing to start the app without --pengu-dir' }
+    $dir = [System.IO.Path]::GetFullPath($argList[$i + 1])
+    if ($dir -like 'D:\Pengu Loader*') { throw 'refusing to start the app on the real Pengu folder' }
+    $quoted = ($argList | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    return Start-Process -FilePath $exe -ArgumentList $quoted -PassThru
+}
+function Stop-App($proc) {
+    if ($proc -and -not $proc.HasExited) {
+        [void]$proc.CloseMainWindow()
+        if (-not $proc.WaitForExit(3000)) { $proc.Kill(); $proc.WaitForExit(5000) | Out-Null }
+    }
+}
+function Read-Version($path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $m = [regex]::Match([System.IO.File]::ReadAllText($path), "VERSION\s*=\s*'([^']+)'")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+$Exe = (Resolve-Path $Exe).Path
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
+$real = 'D:\Pengu Loader'
+$before = Get-Listing $real
+$ifeoBefore = Get-Ifeo
+Write-Host "Recorded $($before.Count) entries under $real; IFEO Debugger = $ifeoBefore"
+
+$pengu = Join-Path $Root 'pengu'
+$plugins = Join-Path $pengu 'plugins'
+$proc = $null
+try {
+    # ================= Phase 1: fake folder, local release dir =================
+    Write-Host '--- phase 1 ---'
+    $proc = Start-App $Exe @('--pengu-dir', $pengu, '--release-dir', (Join-Path $Root 'releases'))
+    $main = Get-MainWindow $proc 30
+    $ctl = Wait-Control $proc $main 'update:lobby-buddy' 90
+    Wait-Enabled $proc $main 30
+    Pass 'phase1 window loaded with update:lobby-buddy'
+    Save-Shot $main (Join-Path $ShotDir 'phase1.png')
+
+    $names = Get-NamedControls $main
+    $linkButtons = @($names.Keys | Where-Object { $_ -like '*:dev-link' })
+    Check 'dev-link has no buttons' ($linkButtons.Count -eq 0) ("found: " + ($linkButtons -join ', '))
+    Check 'pengu-install not offered on a valid folder' (-not $names.ContainsKey('pengu-install')) 'pengu-install is present'
+
+    # update
+    Click-Element $names['update:lobby-buddy']
+    $lb = Join-Path $plugins 'lobby-buddy\index.js'
+    Wait-Until $proc $main 60 { (Read-Version $lb) -eq '1.4.0' } 'lobby-buddy 1.4.0 on disk'
+    Wait-Enabled $proc $main 30
+    Check 'update installs lobby-buddy 1.4.0' ((Read-Version $lb) -eq '1.4.0') "VERSION = $(Read-Version $lb)"
+    Check 'update removes room-shuffle' (-not (Test-Path -LiteralPath (Join-Path $plugins 'room-shuffle'))) 'room-shuffle still exists'
+
+    # toggle off
+    $ctl = Wait-Control $proc $main 'toggle:lobby-buddy' 30
+    Click-Element $ctl
+    $disabled = Join-Path $plugins 'lobby-buddy\index.js_'
+    Wait-Until $proc $main 30 { Test-Path -LiteralPath $disabled } 'index.js_'
+    Wait-Enabled $proc $main 30
+    Check 'toggle turns lobby-buddy off' ((Test-Path -LiteralPath $disabled) -and -not (Test-Path -LiteralPath $lb)) 'index.js_ missing or index.js still present'
+
+    # toggle on
+    $ctl = Wait-Control $proc $main 'toggle:lobby-buddy' 30
+    Click-Element $ctl
+    Wait-Until $proc $main 30 { Test-Path -LiteralPath $lb } 'index.js back'
+    Wait-Enabled $proc $main 30
+    Check 'toggle turns lobby-buddy on again' ((Test-Path -LiteralPath $lb) -and -not (Test-Path -LiteralPath $disabled)) 'index.js missing or index.js_ still present'
+
+    # remove (the confirm dialog is a separate window owned by the main window)
+    $ctl = Wait-Control $proc $main 'remove:lobby-buddy' 30
+    Click-Element $ctl
+    $dialog = $null; $action = $null
+    $end = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $end -and $action -eq $null) {
+        foreach ($w in (Get-OtherWindows $proc $main)) {
+            $m = Get-NamedControls $w
+            if ($m.ContainsKey('prompt-action')) { $dialog = $w; $action = $m['prompt-action']; break }
+            # The app confirms Remove with a standard Yes/No MessageBox (class #32770): its Yes button has control id 6.
+            $idCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '6')
+            $yes = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $idCond)
+            if ($yes -ne $null) { $dialog = $w; $action = $yes; break }
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    if ($action -eq $null) {
+        $seen = (Get-OtherWindows $proc $main | ForEach-Object { "'" + $_.Current.Name + "' hwnd=" + $_.Current.NativeWindowHandle }) -join '; '
+        throw "remove confirm dialog (prompt-action or Yes button) did not appear; windows: $seen"
+    }
+    Click-Element $action
+    $folder = Join-Path $plugins 'lobby-buddy'
+    Wait-Until $proc $main 30 { -not (Test-Path -LiteralPath $folder) } 'lobby-buddy folder gone'
+    Wait-Enabled $proc $main 30
+    Check 'remove deletes the lobby-buddy folder' (-not (Test-Path -LiteralPath $folder)) 'folder still exists'
+
+    $devJs = Join-Path $Root 'dev\index.js'
+    Check 'dev folder untouched' ((Read-Version $devJs) -eq 'dev') "dev\index.js VERSION = $(Read-Version $devJs)"
+    Check 'dev-link junction still there' (Test-Path -LiteralPath (Join-Path $plugins 'dev-link')) 'dev-link missing'
+    Stop-App $proc; $proc = $null
+
+    # ================= Phase 2: second fake folder, real GitHub download =================
+    Write-Host '--- phase 2 ---'
+    $root2 = Join-Path $Root 'phase2'
+    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root2 -NoPlugins | Out-Null
+    $pengu2 = Join-Path $root2 'pengu'
+    $proc = Start-App $Exe @('--pengu-dir', $pengu2, '--no-self-install', '--catalog', (Join-Path $repo 'catalog.json'))
+    $main = Get-MainWindow $proc 30
+    $ctl = Wait-Control $proc $main 'install:lobby-buddy' 90
+    Wait-Enabled $proc $main 30
+    Pass 'phase2 window loaded with install:lobby-buddy'
+    Save-Shot $main (Join-Path $ShotDir 'phase2.png')
+    Click-Element $ctl
+    $lb2 = Join-Path $pengu2 'plugins\lobby-buddy\index.js'
+    Wait-Until $proc $main 180 { Test-Path -LiteralPath $lb2 } 'downloaded lobby-buddy index.js'
+    Wait-Enabled $proc $main 60
+    $v = Read-Version $lb2
+    $ok = $false
+    if ($v) { try { $ok = ([version]$v -ge [version]'1.3.1') } catch { $ok = $false } }
+    Check 'phase2 install downloads lobby-buddy >= 1.3.1' $ok "VERSION = $v"
+    Stop-App $proc; $proc = $null
+}
+catch {
+    Fail 'smoke run' $_.Exception.Message
+}
+finally {
+    Stop-App $proc
+}
+
+# ---- the real install and IFEO must be exactly as before ----
+$after = Get-Listing $real
+$ifeoAfter = Get-Ifeo
+$same = ($ifeoAfter -eq $ifeoBefore) -and ((($before -join "`n")) -eq (($after -join "`n")))
+if ($script:failed -gt 0) { Write-Host "FAILED: $($script:failed) check(s)" }
+if (-not $same) {
+    $diff = Compare-Object $before $after | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }
+    Fail 'real install' "D:\Pengu Loader or IFEO changed (IFEO before '$ifeoBefore', after '$ifeoAfter'); listing diff: $($diff -join ' ; ')"
+}
+if ($script:failed -gt 0) { exit 1 }
+Write-Host 'D:\Pengu Loader and IFEO unchanged'
+exit 0
