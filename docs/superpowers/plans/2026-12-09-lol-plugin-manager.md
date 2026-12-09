@@ -355,8 +355,10 @@ public void MatchesPattern(string name, bool expected) // pattern "lobby-buddy-v
 [Fact] public async Task FetchVerifiesChecksum()     // FakeHttp file bytes with wrong Sha256 -> ChecksumMismatchException, no file left
 [Fact] public async Task FetchCopiesLocalFile()
 [Fact, Trait("Category", "Network")] public async Task LiveLatestLobbyBuddyRelease()
-    // new GitHubReleaseSource(new HttpClientHttp()).GetLatestAsync("XuehangXu0907/lobby-buddy", "*-v*.zip")
-    // -> Version >= 1.3.0, Sha256 not null; Downloader.FetchAsync into a TempDir passes the checksum
+    // new GitHubReleaseSource(new HttpClientHttp()).GetLatestAsync("XuehangXu0907/lobby-buddy", "lobby-buddy-v*.zip")
+    // -> Version >= 1.3.1, AssetName starts with "lobby-buddy-v", Sha256 not null;
+    //    Downloader.FetchAsync into a TempDir passes the checksum
+    // (the v1.3.1 release also carries room-shuffle-v1.3.1.zip for the old installer; the pattern must not pick it)
 ```
 
 - [ ] **Step 2: Run** `dotnet test --filter FullyQualifiedName~Releases` — Expected: build fails.
@@ -609,7 +611,7 @@ public void LanguageFor(string culture, string expected)
 
 **Files:**
 - Create: `.github/workflows/build.yml`, `README.md`, `docs/first-run-checklist.md`, `docs/release.md`
-- Create: `tests/e2e/make-fake-pengu.ps1`, `tests/e2e/smoke.ps1`, `tests/e2e/catalog-room-shuffle.json`
+- Create: `tests/e2e/make-fake-pengu.ps1`, `tests/e2e/smoke.ps1`
 
 **Interfaces:**
 - Consumes: the built exe, its button AutomationIds (Task 11), `--pengu-dir`, `--release-dir`, `--catalog`, `--no-self-install`.
@@ -620,7 +622,7 @@ Details:
 - `docs/first-run-checklist.md`: for the user's call with the first friend: send the link; friend runs it past SmartScreen; close the League client; click 安装 Pengu Loader and accept the Windows prompt; expect "● 已启用"; install Lobby Buddy; open the client and see Lobby Buddy; on any failure click 打开日志文件夹 and send `log.txt` and `pengu-setup.log`; also note the IFEO value shown in the log.
 - `docs/release.md`: bump `AppInfo.Version` and the csproj `<Version>` together, update `catalog.json` if needed, tag `vX.Y.Z`, push the tag; Actions builds the exe. Nothing here is run in this plan.
 - `make-fake-pengu.ps1 -Root <dir>`: refuses any `-Root` under `D:\Pengu Loader`; creates `<Root>\pengu\core.dll` and `Pengu Loader.exe` (empty files), `version` = `1.1.6+test`, `plugins\room-shuffle\index.js` (`VERSION = '1.3.0'`), `<Root>\dev\index.js` and the junction `plugins\dev-link` -> `<Root>\dev`, and `<Root>\releases\lobby-buddy-v1.4.0.zip` holding `lobby-buddy\index.js` (`VERSION = '1.4.0'`).
-- `smoke.ps1 -Exe <path> -Root <dir>`: records `D:\Pengu Loader` file listing and the IFEO `Debugger` value; phase 1 starts the exe with `--pengu-dir <Root>\pengu --release-dir <Root>\releases`, drives it with `System.Windows.Automation` (find buttons by AutomationId, `InvokePattern`), and after each click checks the disk: `update:lobby-buddy` -> `plugins\lobby-buddy\index.js` has 1.4.0 and `plugins\room-shuffle` is gone; `toggle:lobby-buddy` -> `index.js_`; again -> `index.js`; `remove:lobby-buddy` (accepting the confirm dialog) -> folder gone; `dev-link` has no buttons and `<Root>\dev\index.js` is unchanged. Phase 2 starts the exe on a second fake folder with `--catalog tests\e2e\catalog-room-shuffle.json` (one entry: repo `XuehangXu0907/lobby-buddy`, asset `room-shuffle-v*.zip`, folder `room-shuffle`) and no `--release-dir`, clicks `install:room-shuffle`, and checks `plugins\room-shuffle\index.js` has `VERSION = '1.3.0'` (a real GitHub download with digest check). Finally it compares the `D:\Pengu Loader` listing and the IFEO value with the start; any difference fails the run. It never clicks `pengu-install` or `pengu-toggle`.
+- `smoke.ps1 -Exe <path> -Root <dir>`: records `D:\Pengu Loader` file listing and the IFEO `Debugger` value; phase 1 starts the exe with `--pengu-dir <Root>\pengu --release-dir <Root>\releases`, drives it with `System.Windows.Automation` (find buttons by AutomationId, `InvokePattern`), and after each click checks the disk: `update:lobby-buddy` -> `plugins\lobby-buddy\index.js` has 1.4.0 and `plugins\room-shuffle` is gone; `toggle:lobby-buddy` -> `index.js_`; again -> `index.js`; `remove:lobby-buddy` (accepting the confirm dialog) -> folder gone; `dev-link` has no buttons and `<Root>\dev\index.js` is unchanged. Phase 2 starts the exe on a second fake folder (with `--no-self-install`, the built-in catalog and no `--release-dir`), clicks `install:lobby-buddy`, and checks `plugins\lobby-buddy\index.js` has a `VERSION` of at least `1.3.1` (a real GitHub download of `lobby-buddy-v*.zip` with digest check; released 2026-12-09). Finally it compares the `D:\Pengu Loader` listing and the IFEO value with the start; any difference fails the run. It never clicks `pengu-install` or `pengu-toggle`.
 
 - [ ] **Step 1: Write** the workflow, README, the three docs and the three e2e files.
 - [ ] **Step 2: Run** `dotnet test` — Expected: all pass.
