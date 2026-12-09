@@ -31,6 +31,20 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
+        public void BlockersAreNamedForPeopleNotByProcessName()
+        {
+            Assert.Equal("Please close first: League client, Pengu Loader window",
+                ErrorText.Blockers(new[] { "LeagueClientUx", "Pengu Loader" }));
+            Assert.Equal("Please close first: League client", ErrorText.Blockers(new[] { "LeagueClientUx" }));
+            Strings.UseLanguage("zh");
+            try
+            {
+                Assert.Equal("请先关闭：英雄联盟客户端、Pengu Loader 窗口", ErrorText.Blockers(new[] { "LeagueClientUx", "Pengu Loader" }));
+            }
+            finally { Strings.UseLanguage("en"); }
+        }
+
+        [Fact]
         public void ChineseTextIsUsedWhenSelected()
         {
             Strings.UseLanguage("zh");

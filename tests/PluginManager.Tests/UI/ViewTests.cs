@@ -81,6 +81,62 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
+        public void UnreadableInstalledVersionSaysVersionUnknown()
+        {
+            PluginRow outdated = Row(RowState.Outdated, false, true, true, true);
+            outdated.Installed.Version = null;
+            Assert.Equal("Version unknown → 1.4.0", PluginRowView.VersionText(outdated));
+            Strings.UseLanguage("zh");
+            try { Assert.Equal("版本未知 → 1.4.0", PluginRowView.VersionText(outdated)); }
+            finally { Strings.UseLanguage("en"); }
+
+            // A plugin outside the catalog without a version shows only its on/off state.
+            var other = new PluginRow { Installed = new InstalledPlugin { Name = "x", Enabled = false }, State = RowState.Current };
+            Assert.Equal("Off", PluginRowView.VersionText(other));
+            other.Installed.Enabled = true;
+            Assert.Equal("", PluginRowView.VersionText(other));
+        }
+
+        [Theory]
+        [InlineData("en", "LoL Plugin Manager 1.0.0")]
+        [InlineData("zh", "插件管家 1.0.0")]
+        public void WindowTitleShowsTheVersion(string lang, string title)
+        {
+            Strings.UseLanguage(lang);
+            try
+            {
+                using (var form = new MainForm(null, new Options()))
+                    Assert.Equal(title, form.Text);
+            }
+            finally { Strings.UseLanguage("en"); }
+        }
+
+        [Theory]
+        [InlineData("en", "Cancel")]
+        [InlineData("zh", "取消")]
+        public void PromptHasCancelAndEscCancels(string lang, string cancelText)
+        {
+            Strings.UseLanguage(lang);
+            try
+            {
+                using (Form form = Prompt.Build("Please close first: League client", "Retry", true))
+                {
+                    var action = (Button)form.AcceptButton;
+                    var cancel = (Button)form.CancelButton;
+                    Assert.Equal("prompt-action", action.Name);
+                    Assert.Equal(DialogResult.OK, action.DialogResult);
+                    Assert.Equal("Retry", action.Text);
+                    // Esc presses the form's CancelButton.
+                    Assert.Equal("prompt-cancel", cancel.Name);
+                    Assert.Equal(DialogResult.Cancel, cancel.DialogResult);
+                    Assert.Equal(cancelText, cancel.Text);
+                    Assert.Equal(new[] { "prompt-action", "prompt-cancel" }, ButtonNames(form));
+                }
+            }
+            finally { Strings.UseLanguage("en"); }
+        }
+
+        [Fact]
         public void PenguPanelWhenFoundHasToggleAndChange()
         {
             var panel = new PenguPanel();

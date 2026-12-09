@@ -88,10 +88,13 @@ namespace PluginManager.UI
             switch (row.State)
             {
                 case RowState.Current:
-                    text = Strings.Format("plugin.current", row.Installed.Version);
+                    // Only plugins outside the catalog are "current" without a version: show nothing for them.
+                    text = string.IsNullOrEmpty(row.Installed.Version) ? string.Empty : Strings.Format("plugin.current", row.Installed.Version);
                     break;
                 case RowState.Outdated:
-                    text = Strings.Format("plugin.outdated", row.Installed.Version, row.Latest.Version);
+                    // No readable VERSION counts as outdated; say so instead of " → 1.4.0".
+                    string installed = string.IsNullOrEmpty(row.Installed.Version) ? Strings.Get("plugin.unknown") : row.Installed.Version;
+                    text = Strings.Format("plugin.outdated", installed, row.Latest.Version);
                     break;
                 case RowState.Linked:
                     text = Strings.Get("plugin.linked");

@@ -44,7 +44,8 @@ namespace PluginManager.UI
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = Strings.Get("title");
+            // "插件管家 1.0.0": the product name alone stays the shortcut and dialog title.
+            Text = Strings.Get("title") + " " + AppInfo.Version;
             Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", fontSize);
             _bold = new Font(Font, FontStyle.Bold);
             ClientSize = new Size(640, 560);
@@ -407,7 +408,7 @@ namespace PluginManager.UI
             {
                 var blockers = await Task.Run(() => _controller.RunningBlockers());
                 if (blockers.Count == 0) return true;
-                if (!Prompt.Ask(this, Strings.Format("blockers", string.Join(", ", blockers)), Strings.Get("retry"))) return false;
+                if (!Prompt.Ask(this, ErrorText.Blockers(blockers), Strings.Get("retry"))) return false;
             }
         }
 

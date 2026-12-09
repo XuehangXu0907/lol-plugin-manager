@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using PluginManager.App;
 using PluginManager.Platform;
 using PluginManager.Plugins;
@@ -23,6 +25,19 @@ namespace PluginManager.UI
             if (ex is HttpFailureException) return Strings.Format("error.network", ex.Message);
             if (ex is ElevationCancelledException) return Strings.Get("error.uac");
             return Strings.Format("error.unexpected", ex.Message);
+        }
+
+        /// <summary>"Please close first: League client, Pengu Loader window" for the running blocker processes.</summary>
+        public static string Blockers(IEnumerable<string> processNames)
+        {
+            return Strings.Format("blockers", string.Join(Strings.Get("list.separator"), processNames.Select(FriendlyName)));
+        }
+
+        private static string FriendlyName(string processName)
+        {
+            if (string.Equals(processName, "LeagueClientUx", StringComparison.OrdinalIgnoreCase)) return Strings.Get("blocker.league");
+            if (string.Equals(processName, "Pengu Loader", StringComparison.OrdinalIgnoreCase)) return Strings.Get("blocker.pengu");
+            return processName;
         }
     }
 }

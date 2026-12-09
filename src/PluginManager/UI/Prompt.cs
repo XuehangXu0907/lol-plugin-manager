@@ -1,51 +1,78 @@
 using System.Drawing;
 using System.Windows.Forms;
+using static PluginManager.UI.UiScale;
 
 namespace PluginManager.UI
 {
-    /// <summary>A small message box with one labelled action button; closing the window declines.</summary>
+    /// <summary>A small message box with one labelled action button and Cancel; Esc and closing the window cancel.</summary>
     public static class Prompt
     {
         public static bool Ask(IWin32Window owner, string message, string actionText)
         {
-            using (var form = new Form())
-            {
-                form.Text = Strings.Get("title");
-                form.FormBorderStyle = FormBorderStyle.FixedDialog;
-                form.StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
-                form.MinimizeBox = false;
-                form.MaximizeBox = false;
-                form.ShowInTaskbar = owner == null;
-                form.AutoSize = true;
-                form.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                form.Padding = new Padding(12);
-                form.Font = SystemFonts.MessageBoxFont;
-
-                var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Dock = DockStyle.Fill };
-                var label = new Label
-                {
-                    Text = message,
-                    AutoSize = true,
-                    MaximumSize = new Size(420, 0),
-                    Margin = new Padding(0, 0, 0, 12)
-                };
-                var button = new Button
-                {
-                    Name = "prompt-action",
-                    Text = actionText,
-                    AutoSize = true,
-                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                    MinimumSize = new Size(90, 28),
-                    DialogResult = DialogResult.OK,
-                    Anchor = AnchorStyles.Right,
-                    Margin = new Padding(0)
-                };
-                layout.Controls.Add(label);
-                layout.Controls.Add(button);
-                form.Controls.Add(layout);
-                form.AcceptButton = button;
+            using (Form form = Build(message, actionText, owner != null))
                 return form.ShowDialog(owner) == DialogResult.OK;
-            }
+        }
+
+        // Built after any scale pass, so every size goes through UiScale.
+        internal static Form Build(string message, string actionText, bool owned)
+        {
+            var form = new Form
+            {
+                Text = Strings.Get("title"),
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = owned ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen,
+                MinimizeBox = false,
+                MaximizeBox = false,
+                ShowInTaskbar = !owned,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = Pad(12, 12, 12, 12),
+                Font = SystemFonts.MessageBoxFont
+            };
+
+            var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Dock = DockStyle.Fill };
+            var label = new Label
+            {
+                Name = "prompt-message",
+                Text = message,
+                AutoSize = true,
+                UseMnemonic = false,
+                MaximumSize = new Size(Px(420), 0),
+                Margin = Pad(0, 0, 0, 12)
+            };
+            var buttons = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoSize = true,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(0)
+            };
+            var action = MakeButton("prompt-action", actionText, DialogResult.OK, new Padding(0));
+            var cancel = MakeButton("prompt-cancel", Strings.Get("cancel"), DialogResult.Cancel, Pad(8, 0, 0, 0));
+            buttons.Controls.Add(action);
+            buttons.Controls.Add(cancel);
+
+            layout.Controls.Add(label);
+            layout.Controls.Add(buttons);
+            form.Controls.Add(layout);
+            form.AcceptButton = action;
+            form.CancelButton = cancel;
+            return form;
+        }
+
+        private static Button MakeButton(string name, string text, DialogResult result, Padding margin)
+        {
+            return new Button
+            {
+                Name = name,
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = PxSize(90, 28),
+                DialogResult = result,
+                Margin = margin
+            };
         }
     }
 }
