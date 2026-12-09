@@ -230,5 +230,39 @@ namespace PluginManager.Tests.Plugins
                 Assert.Empty(bin2.Sent);
             }
         }
+
+        [Fact]
+        public void RecoverLeftoversRemovesOldFolderWithReadOnlyFile()
+        {
+            using (var t = new TempDir())
+            {
+                string plugins = t.Sub("plugins");
+                t.Write(@"plugins\lobby-buddy\index.js", "export const VERSION = '1.3.0'");
+                t.Write(@"plugins\_lobby-buddy.old\index.js", "old");
+                string ro = Path.Combine(plugins, "_lobby-buddy.old", "index.js");
+                File.SetAttributes(ro, FileAttributes.ReadOnly);
+                PluginOps.RecoverLeftovers(plugins, "lobby-buddy");
+                AssertNoLeftovers(plugins, "lobby-buddy");
+                Assert.Equal("1.3.0", PluginScanner.Scan(plugins).Single().Version);
+            }
+        }
+
+        [Fact]
+        public void FormerlyFolderWithNestedJunctionIsRemovedWithoutTouchingTarget()
+        {
+            using (var t = new TempDir())
+            {
+                string plugins = t.Sub("plugins");
+                t.Write(Path.Combine("plugins", "room-shuffle", "index.js_"), "export const VERSION = '1.3.0'");
+                t.Write(Path.Combine("dev", "shared", "data.txt"), "keep");
+                TempDir.MakeJunction(Path.Combine(plugins, "room-shuffle", "linked"), Path.Combine(t.Path, "dev", "shared"));
+                string zip = ZipFixture.MakePluginZip(t.Path, "a.zip", "lobby-buddy", "1.4.0");
+                PluginOps.InstallFromZip(plugins, "lobby-buddy", new[] { "room-shuffle" }, zip);
+                Assert.False(Directory.Exists(Path.Combine(plugins, "room-shuffle")));
+                Assert.Equal("keep", File.ReadAllText(Path.Combine(t.Path, "dev", "shared", "data.txt")));
+                AssertNoLeftovers(plugins, "lobby-buddy");
+                Assert.Equal("1.4.0", PluginScanner.Scan(plugins).Single().Version);
+            }
+        }
     }
 }

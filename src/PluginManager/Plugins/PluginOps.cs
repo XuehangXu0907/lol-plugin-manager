@@ -178,13 +178,22 @@ namespace PluginManager.Plugins
             }
         }
 
+        /// <summary>Deletes a folder tree. Links are removed without touching their targets; read-only files are cleared first.</summary>
         private static void DeleteTree(string path)
         {
-            if (Directory.Exists(path))
+            if (!Directory.Exists(path)) return;
+            if (Links.IsLink(path)) { Directory.Delete(path, false); return; }
+            foreach (string file in Directory.GetFiles(path))
             {
-                // Removing a link must never touch its target.
-                Directory.Delete(path, !Links.IsLink(path));
+                File.SetAttributes(file, FileAttributes.Normal);
+                File.Delete(file);
             }
+            foreach (string sub in Directory.GetDirectories(path))
+            {
+                if (Links.IsLink(sub)) Directory.Delete(sub, false);
+                else DeleteTree(sub);
+            }
+            Directory.Delete(path, false);
         }
 
         private static void TryDeleteTree(string path)
