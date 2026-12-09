@@ -1,0 +1,88 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+
+namespace PluginManager.Platform
+{
+    public class ProcessRequest
+    {
+        public string FileName;
+        public string Arguments;
+        public bool Elevate;
+        public int TimeoutMs = 300000;
+    }
+
+    public class ElevationCancelledException : Exception
+    {
+        public ElevationCancelledException() : base("The administrator prompt was declined.") { }
+    }
+
+    public interface IProcesses
+    {
+        bool IsRunning(string processName);
+
+        /// <summary>Path of the first matching process's executable, or null when unknown.</summary>
+        string MainModulePath(string processName);
+
+        /// <summary>Runs and waits. Returns the exit code; throws ElevationCancelledException or TimeoutException.</summary>
+        int Run(ProcessRequest request);
+    }
+
+    public class WindowsProcesses : IProcesses
+    {
+        public bool IsRunning(string processName)
+        {
+            Process[] list = Process.GetProcessesByName(processName);
+            try { return list.Length > 0; }
+            finally { foreach (Process p in list) p.Dispose(); }
+        }
+
+        public string MainModulePath(string processName)
+        {
+            Process[] list = Process.GetProcessesByName(processName);
+            try
+            {
+                foreach (Process p in list)
+                {
+                    try { return p.MainModule.FileName; }
+                    catch (Win32Exception) { }
+                    catch (InvalidOperationException) { }
+                }
+                return null;
+            }
+            finally { foreach (Process p in list) p.Dispose(); }
+        }
+
+        public int Run(ProcessRequest request)
+        {
+            var psi = new ProcessStartInfo(request.FileName, request.Arguments ?? "");
+            if (request.Elevate)
+            {
+                psi.UseShellExecute = true;
+                psi.Verb = "runas";
+            }
+            else
+            {
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+            }
+
+            Process process;
+            try { process = Process.Start(psi); }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                throw new ElevationCancelledException();
+            }
+
+            using (process)
+            {
+                if (!process.WaitForExit(request.TimeoutMs))
+                {
+                    try { process.Kill(); } catch (Exception) { }
+                    throw new TimeoutException(request.FileName + " did not finish in " + request.TimeoutMs + " ms.");
+                }
+                return process.ExitCode;
+            }
+        }
+    }
+}
