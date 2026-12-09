@@ -174,6 +174,13 @@ namespace PluginManager.UI
             ResumeLayout();
         }
 
+        // A failed load still leaves a usable window: the install panel and a retry line, never a blank list.
+        internal void RenderLoadFailure()
+        {
+            _state = new ViewState { LoadFailed = true };
+            Render(_state);
+        }
+
         private void RenderBanner(ViewState state)
         {
             ControlCleanup.ClearAndDispose(_banner.Controls);
@@ -183,7 +190,9 @@ namespace PluginManager.UI
                     () => Fire(ApplySelfUpdateAsync));
             if (state.NewerCatalogSchema)
                 AddBanner(Strings.Get("catalog.newer"), null, null, null);
-            if (state.Offline)
+            if (state.LoadFailed)
+                AddBanner(Strings.Get("load.failed"), "retry", Strings.Get("retry"), () => Fire(() => Task.FromResult(0)));
+            else if (state.Offline)
                 AddBanner(Strings.Get("offline"), "retry", Strings.Get("retry"), () => Fire(() => Task.FromResult(0)));
             _banner.Visible = _banner.Controls.Count > 0;
         }
@@ -285,6 +294,7 @@ namespace PluginManager.UI
             catch (Exception ex)
             {
                 Log.Error("Loading failed.", ex);
+                RenderLoadFailure();
                 ShowError(ex);
             }
             finally

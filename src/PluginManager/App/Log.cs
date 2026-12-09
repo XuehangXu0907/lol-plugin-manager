@@ -61,7 +61,10 @@ namespace PluginManager.App
                     if (FilePath == null) return;
                     var sb = new StringBuilder();
                     sb.Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(' ').Append(level).Append(' ').Append(message).Append('\n');
-                    if (e != null) sb.Append("    ").Append(e.GetType().FullName).Append(": ").Append(e.Message).Append('\n');
+                    // The whole exception (inner exceptions and stack traces), indented under its line.
+                    if (e != null)
+                        foreach (string line in e.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+                            sb.Append("    ").Append(line).Append('\n');
                     File.AppendAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
                 }
             }

@@ -20,6 +20,9 @@ namespace PluginManager.App
         public bool UsedBuiltInCatalog { get; set; }
         public bool NewerCatalogSchema { get; set; }
         public string PluginsDir { get; set; }
+
+        /// <summary>Loading failed: the window shows the install panel and a retry line instead of a blank list.</summary>
+        public bool LoadFailed { get; set; }
     }
 
     /// <summary>The plugins folder needs administrator rights; Path is the folder that refused.</summary>

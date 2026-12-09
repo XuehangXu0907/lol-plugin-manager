@@ -39,6 +39,7 @@ namespace PluginManager.UI
             { "update.all", new[] { "全部更新", "Update all" } },
             { "restart.note", new[] { "改动在重启英雄联盟客户端后生效", "Changes apply after you restart the League client" } },
             { "offline", new[] { "连不上 GitHub，稍后再试", "Can't reach GitHub. Try again later." } },
+            { "load.failed", new[] { "读取当前状态时出错了，请点重试。", "Something went wrong while loading. Please try again." } },
             { "catalog.newer", new[] { "插件列表需要新版插件管家，请先更新插件管家。", "The plugin list needs a newer LoL Plugin Manager. Please update it first." } },
             { "self.update", new[] { "插件管家有新版本 {0}", "LoL Plugin Manager {0} is available" } },
             { "self.update.button", new[] { "更新", "Update" } },

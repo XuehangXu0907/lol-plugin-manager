@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Security;
 using Microsoft.Win32;
 
 namespace PluginManager.Platform
@@ -7,10 +9,10 @@ namespace PluginManager.Platform
 
     public interface IRegistry
     {
-        /// <summary>Returns the string value, or null when the key or value is missing.</summary>
+        /// <summary>Returns the string value, or null when the key or value is missing or cannot be read.</summary>
         string GetString(Hive hive, string subKey, string name);
 
-        /// <summary>Returns the sub key names, or an empty array when the key is missing.</summary>
+        /// <summary>Returns the sub key names, or an empty array when the key is missing or cannot be read.</summary>
         string[] GetSubKeyNames(Hive hive, string subKey);
     }
 
@@ -25,18 +27,30 @@ namespace PluginManager.Platform
 
         public string GetString(Hive hive, string subKey, string name)
         {
-            using (RegistryKey key = Open(hive, subKey))
+            return Guard(() =>
             {
-                if (key == null) return null;
-                object value = key.GetValue(name);
-                return value as string;
-            }
+                using (RegistryKey key = Open(hive, subKey))
+                    return key == null ? null : key.GetValue(name) as string;
+            }, null);
         }
 
         public string[] GetSubKeyNames(Hive hive, string subKey)
         {
-            using (RegistryKey key = Open(hive, subKey))
-                return key == null ? new string[0] : key.GetSubKeyNames();
+            return Guard(() =>
+            {
+                using (RegistryKey key = Open(hive, subKey))
+                    return key == null ? new string[0] : key.GetSubKeyNames();
+            }, new string[0]);
+        }
+
+        // A locked key (SecurityException, UnauthorizedAccessException) or one deleted while it is read
+        // (IOException) reads as missing, as the interface promises: one bad key must not fail the whole load.
+        internal static T Guard<T>(Func<T> read, T missing)
+        {
+            try { return read(); }
+            catch (SecurityException) { return missing; }
+            catch (UnauthorizedAccessException) { return missing; }
+            catch (IOException) { return missing; }
         }
     }
 }

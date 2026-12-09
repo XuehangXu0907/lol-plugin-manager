@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using PluginManager.App;
 using Xunit;
@@ -38,6 +40,32 @@ namespace PluginManager.Tests.App
                 Assert.Matches(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} INFO hello", text);
                 Assert.Contains("ERROR boom", text);
                 Assert.Contains("System.IO.IOException: disk", text);
+            }
+        }
+
+        [Fact]
+        public void LogWritesInnerExceptionsAndStackTracesIndented()
+        {
+            using (var dir = new TempDir())
+            {
+                Exception thrown = null;
+                try
+                {
+                    try { throw new IOException("disk"); }
+                    catch (IOException inner) { throw new InvalidOperationException("outer", inner); }
+                }
+                catch (InvalidOperationException ex) { thrown = ex; }
+
+                Log.Init(dir.Path);
+                Log.Error("boom", thrown);
+                string[] lines = File.ReadAllText(Path.Combine(dir.Path, "log.txt")).TrimEnd('\n').Split('\n');
+
+                Assert.EndsWith("ERROR boom", lines[0]);
+                string[] detail = lines.Skip(1).ToArray();
+                Assert.True(detail.Length > 2);
+                Assert.All(detail, l => Assert.StartsWith("    ", l));
+                Assert.Contains(detail, l => l.Contains("System.InvalidOperationException: outer ---> System.IO.IOException: disk"));
+                Assert.Contains(detail, l => l.TrimStart().StartsWith("at ") && l.Contains(nameof(LogWritesInnerExceptionsAndStackTracesIndented)));
             }
         }
     }

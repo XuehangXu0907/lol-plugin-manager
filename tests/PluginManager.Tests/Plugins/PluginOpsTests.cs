@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using PluginManager.Plugins;
 using PluginManager.Tests.Fakes;
 using Xunit;
@@ -245,6 +246,71 @@ namespace PluginManager.Tests.Plugins
                 AssertNoLeftovers(plugins, "lobby-buddy");
                 Assert.Equal("1.3.0", PluginScanner.Scan(plugins).Single().Version);
             }
+        }
+
+        [Fact]
+        public void DeleteTreeNeverEntersAFolderWhoseLinkStatusCannotBeRead()
+        {
+            using (var t = new TempDir())
+            {
+                t.Write(Path.Combine("x", "a.txt"), "keep");
+                t.Write(Path.Combine("x", "sub", "b.txt"), "keep");
+                string x = Path.Combine(t.Path, "x");
+
+                // Unknown counts as a link: the folder is only removed on its own, which fails while it has contents.
+                Assert.ThrowsAny<IOException>(() => PluginOps.DeleteTree(x, p => null));
+                Assert.Equal("keep", File.ReadAllText(Path.Combine(x, "a.txt")));
+                Assert.Equal("keep", File.ReadAllText(Path.Combine(x, "sub", "b.txt")));
+
+                // An empty folder with an unknown status is safe to remove.
+                string empty = t.Sub("empty");
+                PluginOps.DeleteTree(empty, p => null);
+                Assert.False(Directory.Exists(empty));
+            }
+        }
+
+        [Fact]
+        public void UpdateWaitsOutABriefLock()
+        {
+            using (var t = new TempDir())
+            {
+                string plugins = Path.Combine(t.Path, "plugins");
+                t.Write(@"plugins\lobby-buddy\index.js", "export const VERSION = '1.3.0'");
+                string zip = ZipFixture.MakePluginZip(t.Path, "a.zip", "lobby-buddy", "1.4.0");
+                // A scanner holds the file for 250 ms; the retries wait up to 900 ms.
+                var held = new FileStream(Path.Combine(plugins, "lobby-buddy", "index.js"), FileMode.Open, FileAccess.Read, FileShare.None);
+                Task release = Task.Delay(250).ContinueWith(_ => held.Dispose());
+                try
+                {
+                    PluginOps.InstallFromZip(plugins, "lobby-buddy", None, zip);
+                }
+                finally
+                {
+                    release.Wait();
+                }
+                Assert.Equal("1.4.0", PluginScanner.Scan(plugins).Single().Version);
+                AssertNoLeftovers(plugins, "lobby-buddy");
+            }
+        }
+
+        [Fact]
+        public void RetryRepeatsOnlyTransientIoErrors()
+        {
+            int calls = 0;
+            PluginOps.Retry(() => { if (++calls < 3) throw new IOException("held by a scanner"); });
+            Assert.Equal(3, calls);
+
+            calls = 0;
+            Assert.Throws<FileNotFoundException>(() => PluginOps.Retry(() => { calls++; throw new FileNotFoundException("gone"); }));
+            Assert.Equal(1, calls);
+
+            calls = 0;
+            Assert.Throws<System.UnauthorizedAccessException>(() => PluginOps.Retry(() => { calls++; throw new System.UnauthorizedAccessException("denied"); }));
+            Assert.Equal(1, calls);
+
+            calls = 0;
+            Assert.Throws<IOException>(() => PluginOps.Retry(() => { calls++; throw new IOException("still held"); }));
+            Assert.Equal(4, calls);
         }
 
         [Fact]

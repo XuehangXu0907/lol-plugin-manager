@@ -213,6 +213,21 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
+        public void FailedLoadShowsTheInstallPanelAndARetryLine()
+        {
+            Strings.UseLanguage("en");
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.RenderLoadFailure();
+                List<string> buttons = ButtonNames(form);
+                Assert.Contains("retry", buttons);
+                Assert.Contains("pengu-install", buttons);
+                Assert.Contains(All(form).OfType<Label>(), l => l.Text == Strings.Get("load.failed"));
+                Assert.DoesNotContain(All(form).OfType<Label>(), l => l.Text == Strings.Get("offline"));
+            }
+        }
+
+        [Fact]
         public void RerenderingDisposesRemovedControlsAndDoesNotGrow()
         {
             Strings.UseLanguage("en");

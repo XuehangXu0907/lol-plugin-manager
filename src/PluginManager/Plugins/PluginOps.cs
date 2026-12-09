@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Threading;
 using PluginManager.Platform;
 
 namespace PluginManager.Plugins
@@ -9,6 +10,10 @@ namespace PluginManager.Plugins
     /// <summary>File operations on the plugins folder. A failed operation leaves the old plugin as it was.</summary>
     public static class PluginOps
     {
+        // Antivirus scanners and the search indexer open new files for a moment. A plain IO error is retried
+        // after these pauses (0.9 s at most per step) before it is reported as "in use".
+        private static readonly int[] RetryDelaysMs = { 200, 300, 400 };
+
         public static void InstallFromZip(string pluginsDir, string folder, IEnumerable<string> formerly, string zipPath)
         {
             try
@@ -30,7 +35,7 @@ namespace PluginManager.Plugins
                     string inner = Path.Combine(unpack, folder);
                     if (!File.Exists(Path.Combine(inner, "index.js")))
                         throw new BadPluginZipException("missing " + folder + "/index.js");
-                    Directory.Move(inner, fresh);
+                    Retry(() => Directory.Move(inner, fresh));
                     DeleteTree(unpack);
                 }
                 catch
@@ -60,10 +65,10 @@ namespace PluginManager.Plugins
                 {
                     if (Directory.Exists(target))
                     {
-                        Directory.Move(target, old);
+                        Retry(() => Directory.Move(target, old));
                         movedOld = true;
                     }
-                    Directory.Move(fresh, target);
+                    Retry(() => Directory.Move(fresh, target));
                 }
                 catch
                 {
@@ -75,7 +80,7 @@ namespace PluginManager.Plugins
                 TryDeleteTree(old);
 
                 if (wasOff)
-                    File.Move(Path.Combine(target, "index.js"), Path.Combine(target, "index.js_"));
+                    Retry(() => File.Move(Path.Combine(target, "index.js"), Path.Combine(target, "index.js_")));
 
                 foreach (string f in former)
                 {
@@ -105,8 +110,8 @@ namespace PluginManager.Plugins
                     on = Path.Combine(plugin.Path, "index.js");
                     off = Path.Combine(plugin.Path, "index.js_");
                 }
-                if (enabled && !File.Exists(on) && File.Exists(off)) File.Move(off, on);
-                else if (!enabled && File.Exists(on) && !File.Exists(off)) File.Move(on, off);
+                if (enabled && !File.Exists(on) && File.Exists(off)) Retry(() => File.Move(off, on));
+                else if (!enabled && File.Exists(on) && !File.Exists(off)) Retry(() => File.Move(on, off));
             }
             catch (UnauthorizedAccessException ex) { throw Map(parent, ex); }
             catch (IOException ex) { throw Map(parent, ex); }
@@ -123,7 +128,7 @@ namespace PluginManager.Plugins
         {
             string target = Path.Combine(pluginsDir, folder);
             string old = Path.Combine(pluginsDir, "_" + folder + ".old");
-            if (Directory.Exists(old) && !Directory.Exists(target)) Directory.Move(old, target);
+            if (Directory.Exists(old) && !Directory.Exists(target)) Retry(() => Directory.Move(old, target));
             DeleteTree(Path.Combine(pluginsDir, "_" + folder + ".new"));
             DeleteTree(Path.Combine(pluginsDir, "_" + folder + ".unpack"));
             DeleteTree(old);
@@ -142,6 +147,30 @@ namespace PluginManager.Plugins
             {
                 return false;
             }
+        }
+
+        /// <summary>Runs a file-system step, retrying a transient IO error (a file held for a moment) a few times.</summary>
+        internal static void Retry(Action step)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    step();
+                    return;
+                }
+                catch (IOException ex) when (attempt < RetryDelaysMs.Length && IsTransient(ex))
+                {
+                    Thread.Sleep(RetryDelaysMs[attempt]);
+                }
+            }
+        }
+
+        // A missing file or folder, or a bad path, will not go away by waiting.
+        private static bool IsTransient(IOException ex)
+        {
+            return !(ex is FileNotFoundException || ex is DirectoryNotFoundException || ex is PathTooLongException
+                     || ex is DriveNotFoundException || ex is EndOfStreamException);
         }
 
         private static Exception Map(string pluginsDir, Exception inner)
@@ -178,22 +207,69 @@ namespace PluginManager.Plugins
             }
         }
 
-        /// <summary>Deletes a folder tree. Links are removed without touching their targets; read-only files are cleared first.</summary>
+        /// <summary>Link status of a folder: true for a junction or symlink, false for a plain folder, null when unreadable.</summary>
+        internal static bool? LinkStatus(string path)
+        {
+            try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>Deletes a folder tree, retrying transient IO errors. Links are removed without touching their targets.</summary>
         private static void DeleteTree(string path)
         {
+            Retry(() => DeleteTree(path, LinkStatus));
+        }
+
+        /// <summary>
+        /// Deletes a folder tree and fails closed: a folder that is a link, or whose link status cannot be read,
+        /// is never entered. Removing such a folder on its own (not recursively) only succeeds for a link or an
+        /// empty folder; a real folder with contents makes it throw, which leaves everything in place.
+        /// </summary>
+        internal static void DeleteTree(string path, Func<string, bool?> linkStatus)
+        {
             if (!Directory.Exists(path)) return;
-            if (Links.IsLink(path)) { Directory.Delete(path, false); return; }
-            foreach (string file in Directory.GetFiles(path))
+            bool? link = linkStatus(path);
+            if (link != false)
             {
-                File.SetAttributes(file, FileAttributes.Normal);
-                File.Delete(file);
+                Directory.Delete(path, false);
+                return;
             }
-            foreach (string sub in Directory.GetDirectories(path))
-            {
-                if (Links.IsLink(sub)) Directory.Delete(sub, false);
-                else DeleteTree(sub);
-            }
+            var dir = new DirectoryInfo(path);
+            DeleteContents(dir);
+            ClearReadOnly(dir);
             Directory.Delete(path, false);
+        }
+
+        // Judges every entry by the attributes its directory listing returned, not by a second read that could fail.
+        private static void DeleteContents(DirectoryInfo dir)
+        {
+            foreach (FileSystemInfo entry in dir.GetFileSystemInfos())
+            {
+                bool isLink = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+                var sub = entry as DirectoryInfo;
+                if (sub != null)
+                {
+                    // A linked sub-folder is removed as a link; its target is never entered.
+                    if (!isLink)
+                    {
+                        DeleteContents(sub);
+                        ClearReadOnly(sub);
+                    }
+                    Directory.Delete(sub.FullName, false);
+                }
+                else
+                {
+                    if (!isLink) ClearReadOnly(entry);
+                    File.Delete(entry.FullName);
+                }
+            }
+        }
+
+        private static void ClearReadOnly(FileSystemInfo entry)
+        {
+            if ((entry.Attributes & FileAttributes.ReadOnly) != 0)
+                entry.Attributes = entry.Attributes & ~FileAttributes.ReadOnly;
         }
 
         private static void TryDeleteTree(string path)
@@ -203,7 +279,7 @@ namespace PluginManager.Plugins
 
         private static void TryMove(string from, string to)
         {
-            try { Directory.Move(from, to); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { Retry(() => Directory.Move(from, to)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 }

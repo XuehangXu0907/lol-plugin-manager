@@ -228,6 +228,21 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public async Task LoadAsync_RegistryRefusingTheStatusRead_StillShowsPenguAsOff()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                e.Registry.ThrowOnRead = new System.Security.SecurityException("Requested registry access is not allowed.");
+                ViewState state = await e.Controller().LoadAsync();
+                Assert.NotNull(state.Pengu);
+                Assert.Equal(e.PenguDir, state.Pengu.Dir);
+                Assert.False(state.Pengu.Activated);
+                Assert.True(state.CatalogRows.Single().CanInstall);
+            }
+        }
+
+        [Fact]
         public async Task PenguDirOptionWinsOverIfeo()
         {
             using (var e = new Env())

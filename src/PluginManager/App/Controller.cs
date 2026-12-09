@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Threading.Tasks;
 using PluginManager.Catalogs;
 using PluginManager.Model;
@@ -89,7 +90,8 @@ namespace PluginManager.App
                 Log.Info("Pengu: version " + (info.Version ?? "?") + ", activated = " + info.Activated);
                 return info;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException
+                                       || ex is NotSupportedException || ex is SecurityException)
             {
                 Log.Error("Could not read the Pengu Loader status.", ex);
                 return new PenguInfo { Dir = dir };
