@@ -222,11 +222,35 @@ function Stop-App($proc) {
         if (-not $proc.WaitForExit(3000)) { $proc.Kill(); $proc.WaitForExit(5000) | Out-Null }
     }
 }
+# The same convention the app reads: export const VERSION = '<x>'.
 function Read-Version($path) {
     if (-not (Test-Path -LiteralPath $path)) { return $null }
-    $m = [regex]::Match([System.IO.File]::ReadAllText($path), "VERSION\s*=\s*'([^']+)'")
+    $m = [regex]::Match([System.IO.File]::ReadAllText($path), "export\s+const\s+VERSION\s*=\s*['""]([^'""]+)['""]")
     if ($m.Success) { return $m.Groups[1].Value }
     return $null
+}
+# Every named control (buttons, links, labels) must lie inside the content panel ('root'), and that panel
+# inside the window: nothing may be cut off at the right edge at this machine's display scaling.
+function Check-Layout($main, $label) {
+    $names = Get-NamedControls $main
+    if (-not $names.ContainsKey('root')) { Fail "$label layout" 'root panel not found'; return }
+    $box = $names['root'].Current.BoundingRectangle
+    $win = $main.Current.BoundingRectangle
+    $bad = New-Object System.Collections.Generic.List[string]
+    if ($box.Left -lt $win.Left -or $box.Right -gt $win.Right -or $box.Top -lt $win.Top -or $box.Bottom -gt $win.Bottom) {
+        $bad.Add("root $box outside window $win")
+    }
+    $checked = 0
+    foreach ($k in $names.Keys) {
+        if ($k -eq 'root') { continue }
+        $r = $names[$k].Current.BoundingRectangle
+        if ($r.IsEmpty) { continue }
+        $checked++
+        if ($r.Left -lt $box.Left -or $r.Right -gt $box.Right -or $r.Top -lt $box.Top -or $r.Bottom -gt $box.Bottom) {
+            $bad.Add("$k $r")
+        }
+    }
+    Check "$label layout: $checked named controls inside the window $([int]$win.Width)x$([int]$win.Height)" (($bad.Count -eq 0) -and ($checked -gt 0)) ("outside root ${box}: " + ($bad -join '; '))
 }
 
 $Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('')
@@ -246,6 +270,22 @@ $pengu = Join-Path $Root 'pengu'
 $plugins = Join-Path $pengu 'plugins'
 $proc = $null
 try {
+    # ================= Phase 0: no Pengu Loader (the friend's first screen); look only, click nothing =================
+    Write-Host '--- phase 0 ---'
+    $noPengu = Join-Path $Root 'nopengu'
+    New-Item -ItemType Directory -Force $noPengu | Out-Null
+    $proc = Start-App $Exe @('--pengu-dir', $noPengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
+    $main = Get-MainWindow $proc 30
+    $ctl = Wait-Control $proc $main 'pengu-install' 90
+    Wait-Enabled $proc $main 30
+    Pass 'phase0 window loaded with pengu-install'
+    Save-Shot $main (Join-Path $ShotDir 'phase0.png')
+    Check-Layout $main 'phase0'
+    $names = Get-NamedControls $main
+    $pluginButtons = @($names.Keys | Where-Object { $_ -like '*:*' })
+    Check 'phase0 offers no plugin buttons without Pengu Loader' ($pluginButtons.Count -eq 0) ("found: " + ($pluginButtons -join ', '))
+    Stop-App $proc; $proc = $null
+
     # ================= Phase 1: fake folder, local release dir =================
     Write-Host '--- phase 1 ---'
     $proc = Start-App $Exe @('--pengu-dir', $pengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
@@ -254,6 +294,7 @@ try {
     Wait-Enabled $proc $main 30
     Pass 'phase1 window loaded with update:lobby-buddy'
     Save-Shot $main (Join-Path $ShotDir 'phase1.png')
+    Check-Layout $main 'phase1'
 
     $names = Get-NamedControls $main
     $linkButtons = @($names.Keys | Where-Object { $_ -like '*:dev-link' })
@@ -267,6 +308,12 @@ try {
     Wait-Enabled $proc $main 30
     Check 'update installs lobby-buddy 1.4.0' ((Read-Version $lb) -eq '1.4.0') "VERSION = $(Read-Version $lb)"
     Check 'update removes room-shuffle' (-not (Test-Path -LiteralPath (Join-Path $plugins 'room-shuffle'))) 'room-shuffle still exists'
+
+    # The reloaded row reads VERSION back from the new index.js: 1.4.0 equals the latest, so it is current.
+    $ctl = Wait-Control $proc $main 'toggle:lobby-buddy' 30
+    $names = Get-NamedControls $main
+    Check 'after update the row is current (no update button)' (-not $names.ContainsKey('update:lobby-buddy')) 'update:lobby-buddy is still offered'
+    Check 'after update Update all is disabled' ($names.ContainsKey('update-all') -and -not $names['update-all'].Current.IsEnabled) 'update-all missing or enabled'
 
     # toggle off
     $ctl = Wait-Control $proc $main 'toggle:lobby-buddy' 30
@@ -325,6 +372,7 @@ try {
     Wait-Enabled $proc $main 30
     Pass 'phase2 window loaded with install:lobby-buddy'
     Save-Shot $main (Join-Path $ShotDir 'phase2.png')
+    Check-Layout $main 'phase2'
     Click-Element $ctl
     $lb2 = Join-Path $pengu2 'plugins\lobby-buddy\index.js'
     Wait-Until $proc $main 180 { Test-Path -LiteralPath $lb2 } 'downloaded lobby-buddy index.js'

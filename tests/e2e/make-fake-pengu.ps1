@@ -38,16 +38,17 @@ Write-Text (Join-Path $pengu 'core.dll') ''
 Write-Text (Join-Path $pengu 'Pengu Loader.exe') ''
 Write-Text (Join-Path $pengu 'version') '1.1.6+test'
 
+# Same form as the real plugins (Lobby Buddy: export const VERSION = '1.3.2'), so the app's version read is exercised.
 if (-not $NoPlugins) {
-    Write-Text (Join-Path $pengu 'plugins\room-shuffle\index.js') "const VERSION = '1.3.0';`n"
-    Write-Text (Join-Path $full 'dev\index.js') "const VERSION = 'dev';`n"
+    Write-Text (Join-Path $pengu 'plugins\room-shuffle\index.js') "export const VERSION = '1.3.0';`n"
+    Write-Text (Join-Path $full 'dev\index.js') "export const VERSION = 'dev';`n"
     $link = Join-Path $pengu 'plugins\dev-link'
     if (-not (Test-Path $link)) {
         New-Item -ItemType Junction -Path $link -Target (Join-Path $full 'dev') | Out-Null
     }
 
     $stage = Join-Path $full 'zipstage'
-    Write-Text (Join-Path $stage 'lobby-buddy\index.js') "const VERSION = '1.4.0';`n"
+    Write-Text (Join-Path $stage 'lobby-buddy\index.js') "export const VERSION = '1.4.0';`n"
     $releases = Join-Path $full 'releases'
     New-Item -ItemType Directory -Force $releases | Out-Null
     $zip = Join-Path $releases 'lobby-buddy-v1.4.0.zip'
