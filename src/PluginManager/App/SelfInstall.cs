@@ -21,7 +21,19 @@ namespace PluginManager.App
             string shortcutName, string programsDir, string desktopDir)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(installedExe));
-            File.Copy(currentExe, installedExe, true);
+            try
+            {
+                File.Copy(currentExe, installedExe, true);
+            }
+            catch (Exception ex) when (File.Exists(installedExe) && (ex is IOException || ex is UnauthorizedAccessException))
+            {
+                // The installed copy is running (the background mode): a running exe can be renamed but not
+                // overwritten. SelfUpdate.CleanupOld removes the .old file at the next start.
+                string old = installedExe + ".old";
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(installedExe, old);
+                File.Copy(currentExe, installedExe, true);
+            }
             Directory.CreateDirectory(programsDir);
             Directory.CreateDirectory(desktopDir);
             shortcuts.Create(Path.Combine(programsDir, shortcutName + ".lnk"), installedExe, AppInfo.ProductName);

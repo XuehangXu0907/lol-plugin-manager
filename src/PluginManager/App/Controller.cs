@@ -210,6 +210,7 @@ namespace PluginManager.App
                 Log.Info("Background: Pengu Loader not found; nothing to update.");
                 return report;
             }
+            report.RetrySoon = state.Offline;
 
             foreach (PluginRow row in PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)))
             {
@@ -223,6 +224,7 @@ namespace PluginManager.App
                     // InstallOrUpdateAsync has logged the details; the next check tries again.
                     Log.Error("Background: update of " + row.Key + " failed; retrying at the next check.", ex);
                     report.Failed.Add(row.Key);
+                    if (ex is PluginBusyException || ex is HttpFailureException) report.RetrySoon = true;
                 }
             }
             Log.Info("Background check done: updated " + report.Updated.Count + ", failed " + report.Failed.Count + ".");

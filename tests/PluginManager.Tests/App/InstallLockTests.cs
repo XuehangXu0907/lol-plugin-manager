@@ -44,6 +44,24 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void LockThisUserMayNotOpen_CountsAsHeld()
+        {
+            string name = UniqueName();
+            var security = new System.Security.AccessControl.MutexSecurity();
+            security.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(
+                System.Security.Principal.WindowsIdentity.GetCurrent().User,
+                System.Security.AccessControl.MutexRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Deny));
+            bool created;
+            using (new Mutex(false, name, out created, security))
+            {
+                Assert.True(created);
+                // Same thread on purpose: an exception here fails the test instead of vanishing on a helper thread.
+                Assert.Null(InstallLock.TryTake(name));
+            }
+        }
+
+        [Fact]
         public void AbandonedLock_CountsAsTaken()
         {
             string name = UniqueName();

@@ -378,6 +378,7 @@ namespace PluginManager.Tests.App
                 Assert.Equal(new[] { "lobby-buddy" }, report.Updated);
                 Assert.Empty(report.Failed);
                 Assert.False(report.PenguMissing);
+                Assert.False(report.RetrySoon);
                 Assert.Contains("1.4.0", File.ReadAllText(Path.Combine(e.PluginsDir, "lobby-buddy", "index.js")));
             }
         }
@@ -427,7 +428,21 @@ namespace PluginManager.Tests.App
 
                 Assert.Equal(new[] { "lobby-buddy" }, report.Failed);
                 Assert.Equal(new[] { "other" }, report.Updated);
+                Assert.True(report.RetrySoon); // a busy file is worth another try soon
                 Assert.Contains("2.0.0", File.ReadAllText(Path.Combine(e.PluginsDir, "other", "index.js")));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackground_Offline_RetriesSoon()
+        {
+            using (var e = new Env(localReleases: false))
+            {
+                e.Http.AllFail = true;
+                e.InstalledRoomShuffle("1.3.0");
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+                Assert.True(report.RetrySoon);
+                Assert.Empty(report.Updated);
             }
         }
 

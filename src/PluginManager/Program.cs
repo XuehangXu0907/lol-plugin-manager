@@ -50,6 +50,11 @@ namespace PluginManager
             string installed = SelfInstall.InstalledExePath();
             if (!SelfInstall.ShouldInstall(self, installed)) return false;
 
+            // The installed copy may be running in the background mode: ask it to exit first. The relaunched
+            // window starts the new one (EnsureAutoStart).
+            if (File.Exists(installed) && !AutoStart.StopAndWait(new WindowsBackgroundProcess(installed), TimeSpan.FromSeconds(10), Thread.Sleep))
+                Log.Info("The background process did not exit in time; installing beside it.");
+
             try
             {
                 SelfInstall.Install(self, installed, new WindowsShortcuts(), Strings.Get("title"),
@@ -86,7 +91,7 @@ namespace PluginManager
             try
             {
                 var controller = new Controller(AppServices.Real(options), options);
-                Func<bool> check = () => RunCheck(controller);
+                Func<BackgroundOutcome> check = () => RunCheck(controller);
                 if (options.Once) return new BackgroundRunner(() => DateTime.UtcNow, t => true, () => true, check).Run(once: true);
 
                 using (var instance = new Mutex(false, BackgroundRunner.InstanceName))
@@ -131,24 +136,27 @@ namespace PluginManager
         }
 
         // Runs on the background mode's only thread, so the install lock is released by the thread that took it.
-        private static bool RunCheck(Controller controller)
+        private static BackgroundOutcome RunCheck(Controller controller)
         {
             using (InstallLock installLock = InstallLock.TryTake())
             {
                 if (installLock == null)
                 {
                     Log.Info("Background: the window is changing plugins; trying again in a minute.");
-                    return false;
+                    return BackgroundOutcome.Busy;
                 }
                 try
                 {
-                    controller.UpdateInBackgroundAsync().GetAwaiter().GetResult();
+                    BackgroundReport report = controller.UpdateInBackgroundAsync().GetAwaiter().GetResult();
+                    if (!report.RetrySoon) return BackgroundOutcome.Done;
+                    Log.Info("Background: trying again in " + BackgroundSchedule.RetryDelay.TotalMinutes + " minutes.");
+                    return BackgroundOutcome.Retry;
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Background check failed.", ex);
+                    Log.Error("Background check failed; trying again in " + BackgroundSchedule.RetryDelay.TotalMinutes + " minutes.", ex);
+                    return BackgroundOutcome.Retry;
                 }
-                return true;
             }
         }
 

@@ -39,6 +39,27 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void InstallOverARunningExe_MovesItAsideAndCopies()
+        {
+            using (var dir = new TempDir())
+            {
+                string current = Path.Combine(dir.Path, "dl", "PluginManager.exe");
+                Directory.CreateDirectory(Path.GetDirectoryName(current));
+                File.WriteAllText(current, "new");
+                string installed = Path.Combine(dir.Path, "Programs", "PluginManager.exe");
+                Directory.CreateDirectory(Path.GetDirectoryName(installed));
+                File.WriteAllText(installed, "running");
+
+                // A running exe: no overwrite, but rename is allowed.
+                using (new FileStream(installed, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                    SelfInstall.Install(current, installed, new FakeShortcuts(), "x", dir.Sub("p"), dir.Sub("d"));
+
+                Assert.Equal("new", File.ReadAllText(installed));
+                Assert.Equal("running", File.ReadAllText(installed + ".old"));
+            }
+        }
+
+        [Fact]
         public void InstallCreatesMissingFolder()
         {
             using (var dir = new TempDir())

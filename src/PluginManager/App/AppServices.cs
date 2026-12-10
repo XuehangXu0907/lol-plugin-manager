@@ -43,7 +43,7 @@ namespace PluginManager.App
                 SelfExePath = Assembly.GetExecutingAssembly().Location,
                 WorkDir = Path.Combine(Path.GetTempPath(), "lol-plugin-manager"),
                 SettingsPath = Settings.DefaultPath(),
-                AutoStart = options.NoSelfInstall ? null : AutoStart.ForThisUser()
+                AutoStart = AutoStart.ShouldManage(options.NoSelfInstall, AutoStart.IsElevated()) ? AutoStart.ForThisUser() : null
             };
         }
     }

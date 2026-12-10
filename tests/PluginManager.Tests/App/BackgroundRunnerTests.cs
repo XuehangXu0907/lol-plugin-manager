@@ -18,7 +18,7 @@ namespace PluginManager.Tests.App
             public int StopAfter;
             public Queue<TimeSpan> Steps = new Queue<TimeSpan>();
             public bool AutoUpdateOn = true;
-            public Queue<bool> CheckResults = new Queue<bool>();
+            public Queue<BackgroundOutcome> CheckResults = new Queue<BackgroundOutcome>();
             public List<DateTime> Checks = new List<DateTime>();
 
             public BackgroundRunner Runner()
@@ -36,7 +36,7 @@ namespace PluginManager.Tests.App
                     () =>
                     {
                         Checks.Add(Now);
-                        return CheckResults.Count > 0 ? CheckResults.Dequeue() : true;
+                        return CheckResults.Count > 0 ? CheckResults.Dequeue() : BackgroundOutcome.Done;
                     });
             }
         }
@@ -79,9 +79,18 @@ namespace PluginManager.Tests.App
         public void Loop_BusyCheckIsRetriedAtTheNextPoll()
         {
             var s = new Script { StopAfter = 3 };
-            s.CheckResults.Enqueue(false);
+            s.CheckResults.Enqueue(BackgroundOutcome.Busy);
             s.Runner().Run(once: false);
             Assert.Equal(new[] { Start.AddMinutes(1), Start.AddMinutes(2) }, s.Checks);
+        }
+
+        [Fact]
+        public void Loop_FailedCheckIsRetriedAfterFifteenMinutes()
+        {
+            var s = new Script { StopAfter = 16 };
+            s.CheckResults.Enqueue(BackgroundOutcome.Retry);
+            s.Runner().Run(once: false);
+            Assert.Equal(new[] { Start.AddMinutes(1), Start.AddMinutes(16) }, s.Checks);
         }
 
         [Fact]

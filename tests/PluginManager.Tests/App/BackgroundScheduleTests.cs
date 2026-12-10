@@ -17,6 +17,15 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void RetryAfterAFailedCheck_FifteenMinutes()
+        {
+            Assert.Equal(TimeSpan.FromMinutes(15), BackgroundSchedule.RetryDelay);
+            DateTime last = Start.AddMinutes(1);
+            Assert.False(BackgroundSchedule.IsDue(Start, last, last.AddMinutes(14).AddSeconds(59), BackgroundSchedule.RetryDelay));
+            Assert.True(BackgroundSchedule.IsDue(Start, last, last.AddMinutes(15), BackgroundSchedule.RetryDelay));
+        }
+
+        [Fact]
         public void FirstCheck_OneMinuteAfterStart()
         {
             Assert.False(BackgroundSchedule.IsDue(Start, null, Start.AddSeconds(59)));

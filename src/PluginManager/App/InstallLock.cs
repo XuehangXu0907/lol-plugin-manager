@@ -19,7 +19,16 @@ namespace PluginManager.App
         /// <summary>The lock, or null when another process or thread holds it. Never waits.</summary>
         public static InstallLock TryTake(string name = Name)
         {
-            var mutex = new Mutex(false, name);
+            Mutex mutex;
+            try
+            {
+                mutex = new Mutex(false, name);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Created by a process this one may not open (for example an elevated one): treat it as held.
+                return null;
+            }
             bool taken;
             try
             {
