@@ -337,6 +337,13 @@ namespace PluginManager.App
             }
         }
 
+        /// <summary>Whether the running League client loaded Pengu Loader. Reads the client's module list only.</summary>
+        public ClientLoadState CheckClient()
+        {
+            ModuleList modules = _services.Processes.ModulesOf("LeagueClientUx");
+            return ClientCheck.Classify(modules, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        }
+
         /// <summary>The saved guideDone setting; null when it was never saved.</summary>
         public bool? GuideDone()
         {

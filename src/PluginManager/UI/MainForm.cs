@@ -31,6 +31,9 @@ namespace PluginManager.UI
         private GuideStep _guideStep;
         private bool _guideDecided;
         private ClientLoadState _clientState = ClientLoadState.NotRunning;
+        // The last guide step looks at the League client every two seconds, one check at a time, on a pool thread.
+        private readonly Timer _clientTimer = new Timer { Interval = 2000 };
+        private bool _checkingClient;
         // Plugin key → error text of the guide's last install attempt.
         private readonly Dictionary<string, string> _guideErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private Font _bold;
@@ -80,6 +83,9 @@ namespace PluginManager.UI
             // Set after the scale pass, in device pixels.
             MinimumSize = SizeFromClientSize(PxSize(720, 560));
             FitToScreen(Screen.FromPoint(MousePosition).WorkingArea);
+
+            CheckClient = controller == null ? (Func<ClientLoadState>)null : controller.CheckClient;
+            _clientTimer.Tick += async (s, e) => await PollClientAsync();
 
             Shown += async (s, e) =>
             {
@@ -285,6 +291,7 @@ namespace PluginManager.UI
                 if (_bold != null) _bold.Dispose();
                 if (_titleFont != null) _titleFont.Dispose();
                 if (_iconImage != null) _iconImage.Dispose();
+                _clientTimer.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -541,6 +548,53 @@ namespace PluginManager.UI
         {
             _guide.PluginErrors = _guideErrors;
             _guide.Render(_state ?? new ViewState(), _guideStep, _clientState);
+            UpdateClientTimer();
+        }
+
+        /// <summary>Reads whether the League client loaded Pengu Loader; the controller's check unless a test replaces it.</summary>
+        internal Func<ClientLoadState> CheckClient { get; set; }
+
+        internal bool ClientCheckRunning
+        {
+            get { return _clientTimer.Enabled; }
+        }
+
+        private void UpdateClientTimer()
+        {
+            bool on = _guide != null && _guideStep == GuideStep.Done && CheckClient != null && !_closing && !IsDisposed;
+            if (on == _clientTimer.Enabled) return;
+            if (on)
+            {
+                _clientTimer.Start();
+                // The first answer right away, not after two seconds.
+                if (IsHandleCreated) BeginInvoke(new Action(async () => await PollClientAsync()));
+            }
+            else
+            {
+                _clientTimer.Stop();
+            }
+        }
+
+        internal async Task PollClientAsync()
+        {
+            Func<ClientLoadState> check = CheckClient;
+            if (_checkingClient || check == null || _guide == null || _guideStep != GuideStep.Done) return;
+            _checkingClient = true;
+            try
+            {
+                ClientLoadState state = await Task.Run(check);
+                if (IsDisposed || _guide == null) return;
+                _clientState = state;
+                if (_guideStep == GuideStep.Done) _guide.SetClientState(state);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not check the League client.", ex);
+            }
+            finally
+            {
+                _checkingClient = false;
+            }
         }
 
         internal void HandleGuideAction(GuideAction action)
@@ -581,6 +635,7 @@ namespace PluginManager.UI
             _root.Controls.Remove(_guide);
             _guide.Dispose();
             _guide = null;
+            UpdateClientTimer();
             _root.Controls.Add(_list, 0, 4);
             _pengu.Visible = true;
             _footer.Visible = true;

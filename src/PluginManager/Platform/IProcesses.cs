@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 
@@ -15,6 +16,14 @@ namespace PluginManager.Platform
         public IntPtr OwnerWindow;
     }
 
+    /// <summary>The files a running process has loaded. Readable is false when Windows refused to list them.</summary>
+    public class ModuleList
+    {
+        public bool Running;
+        public bool Readable;
+        public IList<string> Paths = new List<string>();
+    }
+
     public class ElevationCancelledException : Exception
     {
         public ElevationCancelledException() : base("The administrator prompt was declined.") { }
@@ -26,6 +35,9 @@ namespace PluginManager.Platform
 
         /// <summary>Path of the first matching process's executable, or null when unknown.</summary>
         string MainModulePath(string processName);
+
+        /// <summary>The loaded modules of the first matching process. Read-only; never throws for an unreadable process.</summary>
+        ModuleList ModulesOf(string processName);
 
         /// <summary>Runs and waits. Returns the exit code; throws ElevationCancelledException or TimeoutException.</summary>
         int Run(ProcessRequest request);
@@ -52,6 +64,30 @@ namespace PluginManager.Platform
                     catch (InvalidOperationException) { }
                 }
                 return null;
+            }
+            finally { foreach (Process p in list) p.Dispose(); }
+        }
+
+        public ModuleList ModulesOf(string processName)
+        {
+            Process[] list = Process.GetProcessesByName(processName);
+            try
+            {
+                if (list.Length == 0) return new ModuleList();
+                var result = new ModuleList { Running = true };
+                try
+                {
+                    foreach (ProcessModule module in list[0].Modules)
+                    {
+                        result.Paths.Add(module.FileName);
+                        module.Dispose();
+                    }
+                    result.Readable = true;
+                }
+                // Access denied (a client started as administrator) or the process exited meanwhile.
+                catch (Win32Exception) { result.Paths.Clear(); }
+                catch (InvalidOperationException) { result.Paths.Clear(); }
+                return result;
             }
             finally { foreach (Process p in list) p.Dispose(); }
         }

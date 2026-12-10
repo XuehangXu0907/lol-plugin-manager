@@ -190,6 +190,54 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        [Theory]
+        [InlineData(ClientLoadState.NotRunning, "Open the League client")]
+        [InlineData(ClientLoadState.Loaded, "loaded Pengu Loader")]
+        [InlineData(ClientLoadState.NotLoaded, "did not load Pengu Loader")]
+        [InlineData(ClientLoadState.Unknown, "Can't check")]
+        public void ClientCheckShowsItsState(ClientLoadState client, string text)
+        {
+            var panel = new GuidePanel();
+            using (panel)
+            {
+                panel.Render(State(true, true, true), GuideStep.Done, client);
+                Assert.Contains(text, Named<Label>(panel, "guide-client-check").Text);
+                Assert.Equal(client == ClientLoadState.NotLoaded, Named<LinkLabel>(panel, "guide-open-log").Visible);
+
+                panel.SetClientState(ClientLoadState.Loaded);
+                Assert.Contains("loaded Pengu Loader", Named<Label>(panel, "guide-client-check").Text);
+                Assert.False(Named<LinkLabel>(panel, "guide-open-log").Visible);
+            }
+        }
+
+        // The client is checked only while the last step is open, and the result reaches the step. The poll is waited
+        // for on this thread: a WinForms timer belongs to the thread that started it, as the window's UI thread does.
+        [Fact]
+        public void ClientCheckRunsOnlyOnTheLastStep()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                int checks = 0;
+                form.CheckClient = () => { checks++; return ClientLoadState.NotLoaded; };
+                form.Render(State(true, true, true));
+                form.StartGuide(GuideStep.Plugins);
+                Assert.False(form.ClientCheckRunning);
+
+                form.HandleGuideAction(GuideAction.Next);
+                Assert.True(form.ClientCheckRunning);
+                form.PollClientAsync().GetAwaiter().GetResult();
+                Assert.True(checks >= 1);
+                Assert.Contains("did not load Pengu Loader", Named<Label>(form, "guide-client-check").Text);
+
+                form.HandleGuideAction(GuideAction.Back);
+                Assert.False(form.ClientCheckRunning);
+                form.HandleGuideAction(GuideAction.Next);
+                Assert.True(form.ClientCheckRunning);
+                form.HandleGuideAction(GuideAction.Finish);
+                Assert.False(form.ClientCheckRunning);
+            }
+        }
+
         [Fact]
         public void RenderingDoesNotReportTheAutoUpdateSwitch()
         {

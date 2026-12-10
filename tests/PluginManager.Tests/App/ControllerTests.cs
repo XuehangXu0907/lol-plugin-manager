@@ -318,6 +318,23 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void CheckClientReadsLeagueClientUx()
+        {
+            using (var e = new Env())
+            {
+                Assert.Equal(PluginManager.Pengu.ClientLoadState.NotRunning, e.Controller().CheckClient());
+                e.Processes.Modules["LeagueClientUx"] = new ModuleList
+                {
+                    Running = true,
+                    Readable = true,
+                    Paths = new List<string> { @"C:\Riot Games\League of Legends\LeagueClientUx.exe", @"D:\Pengu Loader\core.dll" }
+                };
+                Assert.Equal(PluginManager.Pengu.ClientLoadState.Loaded, e.Controller().CheckClient());
+                Assert.Equal(new[] { "LeagueClientUx", "LeagueClientUx" }, e.Processes.ModuleRequests);
+            }
+        }
+
+        [Fact]
         public void MarkGuideDoneSavesTheSetting()
         {
             using (var e = new Env())

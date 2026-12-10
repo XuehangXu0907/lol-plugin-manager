@@ -9,6 +9,8 @@ namespace PluginManager.Tests.Fakes
         public HashSet<string> Running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> ModulePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public List<ProcessRequest> Requests = new List<ProcessRequest>();
+        public Dictionary<string, ModuleList> Modules = new Dictionary<string, ModuleList>(StringComparer.OrdinalIgnoreCase);
+        public List<string> ModuleRequests = new List<string>();
         public Func<ProcessRequest, int> OnRun = r => 0;
         public bool CancelElevation;
 
@@ -21,6 +23,13 @@ namespace PluginManager.Tests.Fakes
         {
             string path;
             return ModulePaths.TryGetValue(processName, out path) ? path : null;
+        }
+
+        public ModuleList ModulesOf(string processName)
+        {
+            ModuleRequests.Add(processName);
+            ModuleList modules;
+            return Modules.TryGetValue(processName, out modules) ? modules : new ModuleList();
         }
 
         public int Run(ProcessRequest request)

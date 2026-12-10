@@ -41,6 +41,8 @@ namespace PluginManager.UI
         private readonly List<KeyValuePair<Label, int>> _wrapping = new List<KeyValuePair<Label, int>>();
 
         private ToggleSwitch _autoUpdate;
+        private Label _clientCheck;
+        private LinkLabel _openLog;
         private bool _autoUpdateValue = true;
         private Font _titleFont;
         private Font _boldFont;
@@ -242,6 +244,8 @@ namespace PluginManager.UI
                 _extra.SuspendLayout();
                 _boxes.Clear();
                 _autoUpdate = null;
+                _clientCheck = null;
+                _openLog = null;
                 _wrapping.RemoveRange(3, _wrapping.Count - 3);
                 ControlCleanup.ClearAndDispose(_extra.Controls);
                 _extra.RowStyles.Clear();
@@ -459,16 +463,45 @@ namespace PluginManager.UI
             };
             _extra.Controls.Add(toggle);
 
-            var check = new Label
+            _clientCheck = new Label
             {
                 Name = "guide-client-check",
                 AutoSize = true,
                 UseMnemonic = false,
-                ForeColor = Theme.Muted,
                 Margin = Pad(0, 2, 0, 0)
             };
-            _extra.Controls.Add(check);
-            _wrapping.Add(new KeyValuePair<Label, int>(check, 0));
+            _extra.Controls.Add(_clientCheck);
+            _wrapping.Add(new KeyValuePair<Label, int>(_clientCheck, 0));
+
+            _openLog = new LinkLabel
+            {
+                Name = "guide-open-log",
+                Text = Strings.Get("open.log"),
+                AutoSize = true,
+                Margin = Pad(0, 4, 0, 0)
+            };
+            Theme.StyleLink(_openLog);
+            _openLog.LinkClicked += (s, e) => Relaunch.OpenFolder(Settings.DataDir());
+            _extra.Controls.Add(_openLog);
+            SetClientState(client);
+        }
+
+        /// <summary>The last step's line about the League client; a link to the log folder when Pengu Loader did not load.</summary>
+        public void SetClientState(ClientLoadState client)
+        {
+            if (_clientCheck == null) return;
+            string key;
+            Color color;
+            switch (client)
+            {
+                case ClientLoadState.Loaded: key = "client.loaded"; color = Theme.Teal; break;
+                case ClientLoadState.NotLoaded: key = "client.notloaded"; color = Theme.Error; break;
+                case ClientLoadState.Unknown: key = "client.unknown"; color = Theme.Muted; break;
+                default: key = "client.notrunning"; color = Theme.Muted; break;
+            }
+            _clientCheck.Text = Strings.Get(key);
+            _clientCheck.ForeColor = color;
+            _openLog.Visible = client == ClientLoadState.NotLoaded;
         }
 
         // ---- Sizes ----
