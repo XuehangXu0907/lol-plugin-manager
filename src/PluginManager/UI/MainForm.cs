@@ -426,7 +426,7 @@ namespace PluginManager.UI
             InstallLock installLock = needsLock ? InstallLock.TryTake() : null;
             if (needsLock && installLock == null)
             {
-                ShowMessage(Strings.Get("busy.background"), MessageBoxIcon.Information);
+                ShowMessage(Strings.Get("busy.background"), MessageKind.Info);
                 return;
             }
             SetBusy(true);
@@ -472,7 +472,7 @@ namespace PluginManager.UI
             Func<string> notice = _afterReload;
             _afterReload = null;
             string text = notice == null ? null : notice();
-            if (!string.IsNullOrEmpty(text)) ShowMessage(text, MessageBoxIcon.Information);
+            if (!string.IsNullOrEmpty(text)) ShowMessage(text, MessageKind.Info);
         }
 
         private void SetBusy(bool busy)
@@ -482,9 +482,9 @@ namespace PluginManager.UI
             UseWaitCursor = busy;
         }
 
-        private void ShowMessage(string text, MessageBoxIcon icon)
+        private void ShowMessage(string text, MessageKind kind)
         {
-            MessageBox.Show(this, text, Strings.Get("title"), MessageBoxButtons.OK, icon);
+            MessageDialog.Show(this, text, kind);
         }
 
         private void ShowError(Exception ex)
@@ -495,7 +495,7 @@ namespace PluginManager.UI
                 if (Prompt.Ask(this, text, Strings.Get("error.admin.button"))) RestartAsAdministrator();
                 return;
             }
-            ShowMessage(text, MessageBoxIcon.Warning);
+            ShowMessage(text, MessageKind.Warning);
         }
 
         private void RestartAsAdministrator()
@@ -543,7 +543,7 @@ namespace PluginManager.UI
                 return;
             }
             ShowMessage(Strings.Format("error.pengu.step", result.FailedStep, result.ExitCode) + "\n\n" + Strings.Get("error.pengu.manual"),
-                MessageBoxIcon.Warning);
+                MessageKind.Warning);
             Relaunch.OpenFolder(Settings.DataDir());
         }
 
@@ -589,7 +589,7 @@ namespace PluginManager.UI
 
         private bool Confirm(string text)
         {
-            return MessageBox.Show(this, text, Strings.Get("title"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            return MessageDialog.Confirm(this, text);
         }
     }
 }

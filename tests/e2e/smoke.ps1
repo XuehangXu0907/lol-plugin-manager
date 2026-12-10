@@ -343,6 +343,7 @@ try {
     while ((Get-Date) -lt $end -and $action -eq $null) {
         foreach ($w in (Get-OtherWindows $proc $main)) {
             $m = Get-NamedControls $w
+            if ($m.ContainsKey('dialog-yes')) { $dialog = $w; $action = $m['dialog-yes']; break }
             if ($m.ContainsKey('prompt-action')) { $dialog = $w; $action = $m['prompt-action']; break }
             # The app confirms Remove with a standard Yes/No MessageBox (class #32770): its Yes button has control id 6.
             $idCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '6')
@@ -353,7 +354,7 @@ try {
     }
     if ($action -eq $null) {
         $seen = (Get-OtherWindows $proc $main | ForEach-Object { "'" + $_.Current.Name + "' hwnd=" + $_.Current.NativeWindowHandle }) -join '; '
-        throw "remove confirm dialog (prompt-action or Yes button) did not appear; windows: $seen"
+        throw "remove confirm dialog (dialog-yes, prompt-action or Yes button) did not appear; windows: $seen"
     }
     Click-Element $action
     $folder = Join-Path $plugins 'lobby-buddy'
