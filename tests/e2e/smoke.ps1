@@ -264,6 +264,9 @@ $Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
 $real = 'D:\Pengu Loader'
 $before = Get-Listing $real
 $ifeoBefore = Get-Ifeo
+# Test flags must never add the Startup shortcut of automatic updates.
+$startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'LoL Plugin Manager.lnk'
+$startupLinkBefore = Test-Path -LiteralPath $startupLink
 Write-Host "Recorded $($before.Count) entries under $real; IFEO Debugger = $ifeoBefore"
 
 $pengu = Join-Path $Root 'pengu'
@@ -295,6 +298,8 @@ try {
     Pass 'phase1 window loaded with update:lobby-buddy'
     Save-Shot $main (Join-Path $ShotDir 'phase1.png')
     Check-Layout $main 'phase1'
+    $names = Get-NamedControls $main
+    Check 'phase1 auto-update switch shown but locked under test flags' ($names.ContainsKey('auto-update') -and -not $names['auto-update'].Current.IsEnabled) 'auto-update missing or enabled'
 
     $names = Get-NamedControls $main
     $linkButtons = @($names.Keys | Where-Object { $_ -like '*:dev-link' })
@@ -382,6 +387,32 @@ try {
     if ($v) { try { $ok = ([version]$v -ge [version]'1.3.1') } catch { $ok = $false } }
     Check 'phase2 install downloads lobby-buddy >= 1.3.1' $ok "VERSION = $v"
     Stop-App $proc; $proc = $null
+
+    # ================= Phase 3: background mode, one check, no window =================
+    Write-Host '--- phase 3 ---'
+    $root3 = Join-Path $Root 'phase3'
+    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root3 | Out-Null
+    $pengu3 = Join-Path $root3 'pengu'
+    $plugins3 = Join-Path $pengu3 'plugins'
+    $bgLog = Join-Path $env:LOCALAPPDATA 'LoL Plugin Manager\background.log'
+    $logBefore = if (Test-Path -LiteralPath $bgLog) { (Get-Item -LiteralPath $bgLog).Length } else { 0 }
+    $proc = Start-App $Exe @('--background', '--once', '--pengu-dir', $pengu3, '--release-dir', (Join-Path $root3 'releases'), '--no-self-install')
+    $exited = $proc.WaitForExit(120000)
+    Check 'phase3 background --once exits by itself' $exited 'still running after 120 s'
+    if ($exited) {
+        Check 'phase3 exit code 0' ($proc.ExitCode -eq 0) "exit code $($proc.ExitCode)"
+        $proc = $null
+    }
+    $lb3 = Join-Path $plugins3 'lobby-buddy\index.js'
+    Check 'phase3 background updates lobby-buddy to 1.4.0' ((Read-Version $lb3) -eq '1.4.0') "VERSION = $(Read-Version $lb3)"
+    Check 'phase3 background removes room-shuffle' (-not (Test-Path -LiteralPath (Join-Path $plugins3 'room-shuffle'))) 'room-shuffle still exists'
+    Check 'phase3 dev folder untouched' ((Read-Version (Join-Path $root3 'dev\index.js')) -eq 'dev') 'dev\index.js changed'
+    $logText = ''
+    if (Test-Path -LiteralPath $bgLog) {
+        $bytes = [System.IO.File]::ReadAllBytes($bgLog)
+        if ($bytes.Length -gt $logBefore) { $logText = [System.Text.Encoding]::UTF8.GetString($bytes, [int]$logBefore, $bytes.Length - [int]$logBefore) }
+    }
+    Check 'phase3 background.log records the run' ($logText -match 'background mode starting \(once\)' -and $logText -match 'Background check done: updated 1, failed 0') "new log text: $logText"
 }
 catch {
     Fail 'smoke run' $_.Exception.Message
@@ -401,6 +432,7 @@ catch {
 }
 $diff = Get-ListingDiff $before $after
 if ($ifeoAfter -cne $ifeoBefore) { $diff += "IFEO before '$ifeoBefore', after '$ifeoAfter'" }
+if ((Test-Path -LiteralPath $startupLink) -ne $startupLinkBefore) { Fail 'startup shortcut' "LoL Plugin Manager.lnk in the Startup folder changed (before: $startupLinkBefore)" }
 if ($script:failed -gt 0) { Write-Host "FAILED: $($script:failed) check(s)" }
 if ($diff.Count -gt 0) {
     Fail 'real install' "D:\Pengu Loader or IFEO changed; differing entries: $($diff -join ' ; ')"

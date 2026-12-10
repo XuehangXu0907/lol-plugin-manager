@@ -24,6 +24,7 @@
 5. **看状态 / Check the status.** 应该显示 "● 已启用"。 Expect "● On" (● 已启用).
 6. **装开黑助手 / Install Lobby Buddy.** 在列表里点 **安装**。 Click Install on its row.
 7. **打开客户端 / Open the client.** 打开英雄联盟客户端，应能看到开黑助手。 Open the League client and look for Lobby Buddy.
+8. **自动更新 / Automatic updates.** 窗口下方 **开机后自动更新插件** 应是勾上的；以后插件在后台自动更新，记录在 `background.log`。 The **Update plugins automatically after sign-in** box at the bottom should be ticked; plugins then update in the background, logged in `background.log`.
 
 ## 出问题时 / If anything fails
 

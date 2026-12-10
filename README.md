@@ -30,12 +30,19 @@
 4. 在列表里点 **安装** 装你要的插件（比如开黑助手）。有新版本时点 **更新** 或 **全部更新**。
 5. 重新打开英雄联盟客户端，插件就生效了。
 
+### 自动更新
+
+窗口下方的 **开机后自动更新插件** 默认是打开的。打开时，每次登录 Windows 后插件管家会在后台悄悄运行：一分钟后检查一次，之后每 6 小时检查一次（电脑睡眠醒来后也会补上），把已经装好的插件更新到最新版。它不弹窗口，不要管理员权限，不装 Pengu Loader，也不更新插件管家自己（这两样还是打开窗口时做）。英雄联盟客户端开着的时候更新的插件，重启客户端后生效；开黑助手会在客户端里提示你点一下重新加载。
+
+不想要自动更新，就在窗口里取消勾选。后台运行的记录在 `%LOCALAPPDATA%\LoL Plugin Manager\background.log`。
+
 ### 它会改动你电脑上的什么
 
 - **Pengu Loader 的文件夹**：安装或启用 Pengu Loader 时写入（需要一次 Windows 确认）。
 - **Pengu Loader 里的 plugins 文件夹**：安装、更新、开关、删除插件。删除的插件会先放进回收站。
 - **它自己的文件夹** `%LOCALAPPDATA%\Programs\LoL Plugin Manager\`：第一次运行时把自己复制到这里。
 - **两个快捷方式**，一个在桌面，一个在开始菜单。中文 Windows 上叫"插件管家"，英文 Windows 上叫 "LoL Plugin Manager"。
+- **一个开机启动的快捷方式** `LoL Plugin Manager.lnk`，放在 Windows 的"启动"文件夹里，只在打开自动更新时存在。它也会出现在任务管理器的"启动应用"里。
 - 日志和设置放在 `%LOCALAPPDATA%\LoL Plugin Manager\`。
 - **临时文件**：下载的插件包和 Pengu Loader 安装程序放在 `%TEMP%\lol-plugin-manager\`，用完就删。安装 Pengu Loader 时，安装程序会先复制到 `C:\Windows\Temp\lol-plugin-manager-…` 这个只有管理员能改的文件夹，在那里重新校验后再运行，装完就删掉。
 
@@ -81,12 +88,19 @@ On the first run the app copies itself to a fixed place and starts again from th
 4. Click **Install** next to a plugin. Click **Update** or **Update all** when a new version exists.
 5. Reopen the League client; the plugins are active.
 
+### Automatic updates
+
+**Update plugins automatically after sign-in** (开机后自动更新插件), at the bottom of the window, is on by default. While it is on, the manager runs quietly in the background after every Windows sign-in: it checks one minute later and then every 6 hours (also right after the PC wakes from sleep) and updates the plugins you have installed. It shows no window, needs no administrator rights, never installs Pengu Loader and never updates itself (opening the window still does both). A plugin updated while the League client is open takes effect after a client restart; Lobby Buddy offers a one-click reload in the client.
+
+To turn automatic updates off, untick the box. The background runs are logged in `%LOCALAPPDATA%\LoL Plugin Manager\background.log`.
+
 ### What it changes on your PC
 
 - **The Pengu Loader folder**: written when Pengu Loader is installed or turned on (one Windows permission prompt).
 - **Pengu Loader's plugins folder**: plugins are installed, updated, switched on/off and removed there. A removed plugin goes to the Recycle Bin.
 - **Its own folder** `%LOCALAPPDATA%\Programs\LoL Plugin Manager\`: on the first run it copies itself there.
 - **Two shortcuts**, one on the Desktop and one in the Start menu, named "LoL Plugin Manager" on an English Windows and "插件管家" on a Chinese Windows.
+- **A Startup shortcut** `LoL Plugin Manager.lnk` in Windows' Startup folder, only while automatic updates are on. It is also listed under Startup apps in Task Manager.
 - The log and settings live in `%LOCALAPPDATA%\LoL Plugin Manager\`.
 - **Temporary files**: downloaded plugin packages and the Pengu Loader setup go to `%TEMP%\lol-plugin-manager\` and are deleted after use. When Pengu Loader is installed, the setup is first copied to `C:\Windows\Temp\lol-plugin-manager-…`, a folder only administrators can change, checked again there, run, and the folder is deleted.
 
