@@ -15,6 +15,12 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void InstalledPathKeepsTheOldFolderAndFile()
+        {
+            Assert.EndsWith(@"\Programs\LoL Plugin Manager\PluginManager.exe", SelfInstall.InstalledExePath());
+        }
+
+        [Fact]
         public void InstallCopiesAndCreatesShortcuts()
         {
             using (var dir = new TempDir())

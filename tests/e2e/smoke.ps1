@@ -1,4 +1,4 @@
-# End-to-end smoke test: drives the real PluginManager.exe on FAKE Pengu folders with UI Automation.
+# End-to-end smoke test: drives the real Leagueforge.exe on FAKE Pengu folders with UI Automation.
 # Safety: the exe is only started with --pengu-dir pointing under -Root; the real D:\Pengu Loader and the
 # IFEO value are only read (before and after) and must not change. Never clicks pengu-install / pengu-toggle.
 param(

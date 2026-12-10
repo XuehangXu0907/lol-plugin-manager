@@ -26,7 +26,7 @@ namespace PluginManager
 
             string dataDir = Settings.DataDir();
             Log.Init(dataDir);
-            Log.Info("LoL Plugin Manager " + AppInfo.Version + " starting.");
+            Log.Info(AppInfo.ProductName + " " + AppInfo.Version + " starting.");
             Strings.UseLanguage(Strings.LanguageFor(CultureInfo.CurrentUICulture));
 
             string self = Assembly.GetExecutingAssembly().Location;
@@ -57,7 +57,7 @@ namespace PluginManager
 
             try
             {
-                SelfInstall.Install(self, installed, new WindowsShortcuts(), Strings.Get("title"),
+                SelfInstall.Install(self, installed, new WindowsShortcuts(), AppInfo.ProductName,
                     Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
                 Log.Info("Installed to " + installed);
@@ -86,7 +86,7 @@ namespace PluginManager
         private static int BackgroundMain(Options options)
         {
             Log.Init(Settings.DataDir(), "background.log");
-            Log.Info("LoL Plugin Manager " + AppInfo.Version + " background mode starting" + (options.Once ? " (once)." : "."));
+            Log.Info(AppInfo.ProductName + " " + AppInfo.Version + " background mode starting" + (options.Once ? " (once)." : "."));
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Error("Background: unhandled exception.", e.ExceptionObject as Exception);
             try
             {

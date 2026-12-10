@@ -9,7 +9,7 @@ namespace PluginManager.UI
     {
         private static readonly Dictionary<string, string[]> Table = new Dictionary<string, string[]>
         {
-            { "title", new[] { "插件管家", "LoL Plugin Manager" } },
+            { "title", new[] { "Leagueforge", "Leagueforge" } },
             { "pengu.label", new[] { "Pengu Loader {0}", "Pengu Loader {0}" } },
             { "pengu.active", new[] { "● 已启用", "● On" } },
             { "pengu.inactive", new[] { "○ 未启用", "○ Off" } },
@@ -44,8 +44,8 @@ namespace PluginManager.UI
             { "restart.note", new[] { "改动在重启英雄联盟客户端后生效", "Changes apply after you restart the League client" } },
             { "offline", new[] { "连不上 GitHub，稍后再试", "Can't reach GitHub. Try again later." } },
             { "load.failed", new[] { "读取当前状态时出错了，请点重试。", "Something went wrong while loading. Please try again." } },
-            { "catalog.newer", new[] { "插件列表需要新版插件管家，请先更新插件管家。", "The plugin list needs a newer LoL Plugin Manager. Please update it first." } },
-            { "self.update", new[] { "插件管家有新版本 {0}", "LoL Plugin Manager {0} is available" } },
+            { "catalog.newer", new[] { "插件列表需要新版 Leagueforge，请先更新 Leagueforge。", "The plugin list needs a newer Leagueforge. Please update it first." } },
+            { "self.update", new[] { "Leagueforge 有新版本 {0}", "Leagueforge {0} is available" } },
             { "self.update.button", new[] { "更新", "Update" } },
             { "open.log", new[] { "打开日志文件夹", "Open log folder" } },
             { "auto.update", new[] { "开机后自动更新插件", "Update plugins automatically after sign-in" } },

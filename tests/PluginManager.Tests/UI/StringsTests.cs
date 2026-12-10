@@ -22,6 +22,32 @@ namespace PluginManager.Tests.UI
             Strings.UseLanguage("en");
         }
 
+        [Fact]
+        public void TitleIsLeagueforgeInBothLanguages()
+        {
+            foreach (string lang in new[] { "zh", "en" })
+            {
+                Strings.UseLanguage(lang);
+                Assert.Equal("Leagueforge", Strings.Get("title"));
+            }
+            Strings.UseLanguage("en");
+        }
+
+        [Fact]
+        public void NoTextNamesTheOldProduct()
+        {
+            foreach (string key in Strings.Keys)
+            {
+                foreach (string lang in new[] { "zh", "en" })
+                {
+                    Strings.UseLanguage(lang);
+                    string text = Strings.Get(key);
+                    Assert.False(text.Contains("插件管家") || text.Contains("LoL Plugin Manager"), key + " / " + lang + ": " + text);
+                }
+            }
+            Strings.UseLanguage("en");
+        }
+
         [Theory]
         [InlineData("zh-CN", "zh")]
         [InlineData("zh-TW", "zh")]

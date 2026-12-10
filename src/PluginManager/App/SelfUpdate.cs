@@ -9,7 +9,7 @@ namespace PluginManager.App
 {
     public static class SelfUpdate
     {
-        public const string AssetName = "PluginManager.exe";
+        public const string AssetName = AppInfo.DownloadName;
 
         public static bool IsNewer(ReleaseInfo release)
         {

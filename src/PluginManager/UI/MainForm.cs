@@ -48,7 +48,7 @@ namespace PluginManager.UI
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            // "插件管家 1.0.0": the product name alone stays the shortcut and dialog title.
+            // "Leagueforge 1.0.0": the product name alone stays the shortcut and dialog title.
             Text = Strings.Get("title") + " " + AppInfo.Version;
             Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", fontSize);
             _bold = new Font(Font, FontStyle.Bold);

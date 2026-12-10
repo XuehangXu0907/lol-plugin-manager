@@ -11,6 +11,12 @@ namespace PluginManager.Tests.App
 {
     public class SelfUpdateTests
     {
+        [Fact]
+        public void LooksForTheLeagueforgeAsset()
+        {
+            Assert.Equal("Leagueforge.exe", SelfUpdate.AssetName);
+        }
+
         private static ReleaseInfo Info(string version, string sha)
         {
             SemVer v;

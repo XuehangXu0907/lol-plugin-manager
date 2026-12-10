@@ -9,7 +9,7 @@ namespace PluginManager.App
         public static string InstalledExePath()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs", AppInfo.ProductName, AppInfo.ExeName);
+                "Programs", AppInfo.InstallFolderName, AppInfo.ExeName);
         }
 
         public static bool ShouldInstall(string currentExe, string installedExe)
