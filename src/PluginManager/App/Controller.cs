@@ -315,6 +315,11 @@ namespace PluginManager.App
         public void EnsureAutoStart()
         {
             if (_services.AutoStart == null) return;
+            if (_services.ShortcutMigration != null)
+            {
+                try { _services.ShortcutMigration.Run(); }
+                catch (Exception ex) { Log.Error("Could not rename the old shortcuts.", ex); }
+            }
             try
             {
                 Settings settings = Settings.Load(_services.SettingsPath);

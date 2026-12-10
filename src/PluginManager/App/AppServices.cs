@@ -27,10 +27,14 @@ namespace PluginManager.App
         /// <summary>Startup shortcut and background process; null in tests and under test flags.</summary>
         public AutoStart AutoStart { get; set; }
 
+        /// <summary>Renames 1.0.0's shortcuts; null whenever AutoStart is null.</summary>
+        public ShortcutMigration ShortcutMigration { get; set; }
+
         public static AppServices Real(Options options)
         {
             var http = new HttpClientHttp();
             bool local = !string.IsNullOrEmpty(options.ReleaseDir);
+            bool manage = AutoStart.ShouldManage(options.NoSelfInstall, AutoStart.IsElevated());
             return new AppServices
             {
                 Registry = new WindowsRegistry(),
@@ -43,7 +47,8 @@ namespace PluginManager.App
                 SelfExePath = Assembly.GetExecutingAssembly().Location,
                 WorkDir = Path.Combine(Path.GetTempPath(), "lol-plugin-manager"),
                 SettingsPath = Settings.DefaultPath(),
-                AutoStart = AutoStart.ShouldManage(options.NoSelfInstall, AutoStart.IsElevated()) ? AutoStart.ForThisUser() : null
+                AutoStart = manage ? AutoStart.ForThisUser() : null,
+                ShortcutMigration = manage ? ShortcutMigration.ForThisUser() : null
             };
         }
     }

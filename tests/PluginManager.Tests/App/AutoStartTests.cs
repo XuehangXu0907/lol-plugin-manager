@@ -33,7 +33,7 @@ namespace PluginManager.Tests.App
             using (var e = new Env())
             {
                 e.AutoStart.Enable();
-                string link = Path.Combine(e.StartupDir, "LoL Plugin Manager.lnk");
+                string link = Path.Combine(e.StartupDir, "Leagueforge.lnk");
                 Assert.Equal(link, e.AutoStart.ShortcutPath);
                 Assert.Equal((link, e.Exe), Assert.Single(e.Shortcuts.Created));
                 Assert.Equal("--background", Assert.Single(e.Shortcuts.Arguments));

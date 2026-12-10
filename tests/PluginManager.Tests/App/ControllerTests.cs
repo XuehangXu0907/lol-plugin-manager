@@ -296,6 +296,28 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void EnsureAutoStart_MigratesShortcutsBeforeEnabling()
+        {
+            using (var e = new Env())
+            {
+                var shortcuts = new FakeShortcuts();
+                string startup = e.Dir.Sub("Startup");
+                string old = Path.Combine(startup, "LoL Plugin Manager.lnk");
+                File.WriteAllText(old, "lnk");
+                shortcuts.Targets[old] = e.Services.SelfExePath;
+                e.Services.AutoStart = new AutoStart(shortcuts, startup, e.Services.SelfExePath, new FakeBackgroundProcess());
+                e.Services.ShortcutMigration = new ShortcutMigration(shortcuts, e.Services.SelfExePath,
+                    e.Dir.Sub("Desktop"), e.Dir.Sub("Programs Menu"), startup);
+
+                e.Controller().EnsureAutoStart();
+
+                Assert.False(File.Exists(old));
+                Assert.Equal((Path.Combine(startup, "Leagueforge.lnk"), e.Services.SelfExePath), Assert.Single(shortcuts.Created));
+                Assert.Equal("--background", Assert.Single(shortcuts.Arguments));
+            }
+        }
+
+        [Fact]
         public void EnsureAutoStart_TurnedOff_Disables()
         {
             using (var e = new Env())

@@ -21,7 +21,7 @@ namespace PluginManager.App
     public class AutoStart
     {
         /// <summary>ASCII on purpose: a Chinese .lnk name was saved through the ANSI code page on a friend's PC.</summary>
-        public const string ShortcutName = "LoL Plugin Manager.lnk";
+        public const string ShortcutName = AppInfo.ProductName + ".lnk";
         public const string BackgroundArgument = "--background";
 
         private readonly IShortcuts _shortcuts;

@@ -265,8 +265,8 @@ $real = 'D:\Pengu Loader'
 $before = Get-Listing $real
 $ifeoBefore = Get-Ifeo
 # Test flags must never add the Startup shortcut of automatic updates.
-$startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'LoL Plugin Manager.lnk'
-$startupLinkBefore = Test-Path -LiteralPath $startupLink
+$startupLinks = 'LoL Plugin Manager.lnk', 'Leagueforge.lnk' | ForEach-Object { Join-Path ([Environment]::GetFolderPath('Startup')) $_ }
+$startupLinkBefore = ($startupLinks | ForEach-Object { Test-Path -LiteralPath $_ }) -join ','
 Write-Host "Recorded $($before.Count) entries under $real; IFEO Debugger = $ifeoBefore"
 
 $pengu = Join-Path $Root 'pengu'
@@ -432,7 +432,8 @@ catch {
 }
 $diff = Get-ListingDiff $before $after
 if ($ifeoAfter -cne $ifeoBefore) { $diff += "IFEO before '$ifeoBefore', after '$ifeoAfter'" }
-if ((Test-Path -LiteralPath $startupLink) -ne $startupLinkBefore) { Fail 'startup shortcut' "LoL Plugin Manager.lnk in the Startup folder changed (before: $startupLinkBefore)" }
+$startupLinkAfter = ($startupLinks | ForEach-Object { Test-Path -LiteralPath $_ }) -join ','
+if ($startupLinkAfter -ne $startupLinkBefore) { Fail 'startup shortcut' "The Startup shortcuts changed (old,new before: $startupLinkBefore; after: $startupLinkAfter)" }
 if ($script:failed -gt 0) { Write-Host "FAILED: $($script:failed) check(s)" }
 if ($diff.Count -gt 0) {
     Fail 'real install' "D:\Pengu Loader or IFEO changed; differing entries: $($diff -join ' ; ')"
