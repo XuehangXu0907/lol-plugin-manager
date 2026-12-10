@@ -90,8 +90,8 @@ namespace PluginManager.UI
             Theme.PaintBackdrop(this, g, e.ClipRectangle);
             bool hc = Theme.HighContrast;
 
-            Color accent = hc ? SystemColors.WindowText : _current ? Theme.Dark.Gold : _done ? Theme.Dark.Teal : Theme.Dark.PlainBorder;
-            Color label = hc ? SystemColors.WindowText : _current ? Theme.Dark.GoldLight : _done ? Theme.Dark.Text : Theme.Dark.Muted;
+            Color accent = hc ? SystemColors.WindowText : _current ? Theme.Palette.Gold : _done ? Theme.Palette.Teal : Theme.Palette.PlainBorder;
+            Color label = hc ? SystemColors.WindowText : _current ? Theme.Palette.GoldLight : _done ? Theme.Palette.Text : Theme.Palette.Muted;
 
             int circle = Circle;
             var ring = new Rectangle(1, (Height - circle) / 2, circle - 2, circle - 2);
@@ -99,14 +99,14 @@ namespace PluginManager.UI
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (_done)
             {
-                using (var fill = new SolidBrush(hc ? SystemColors.Highlight : Theme.Dark.Teal)) g.FillEllipse(fill, ring);
+                using (var fill = new SolidBrush(hc ? SystemColors.Highlight : Theme.Palette.Teal)) g.FillEllipse(fill, ring);
                 if (_current && !hc)
-                    using (var pen = new Pen(Theme.Dark.Gold, Math.Max(1.5f, circle / 12f))) g.DrawEllipse(pen, ring);
-                DrawCheck(g, ring, hc ? SystemColors.HighlightText : Theme.Dark.ButtonPressed);
+                    using (var pen = new Pen(Theme.Palette.Gold, Math.Max(1.5f, circle / 12f))) g.DrawEllipse(pen, ring);
+                DrawCheck(g, ring, hc ? SystemColors.HighlightText : Theme.Palette.Mark);
             }
             else
             {
-                using (var fill = new SolidBrush(hc ? SystemColors.Window : _current ? Theme.Dark.ButtonTop : Theme.Dark.WindowMid))
+                using (var fill = new SolidBrush(hc ? SystemColors.Window : _current ? Theme.Palette.ButtonTop : Theme.Palette.WindowMid))
                     g.FillEllipse(fill, ring);
                 using (var pen = new Pen(accent, _current ? Math.Max(1.5f, circle / 12f) : 1f)) g.DrawEllipse(pen, ring);
                 TextRenderer.DrawText(g, _number.ToString(), Font, ring, label,
@@ -121,7 +121,7 @@ namespace PluginManager.UI
             if (!_last)
             {
                 int x = textX + text.Width + Gap;
-                using (var pen = new Pen(hc ? SystemColors.WindowText : _done ? Theme.Dark.GoldDark : Theme.Dark.Border))
+                using (var pen = new Pen(hc ? SystemColors.WindowText : _done ? Theme.Palette.GoldDark : Theme.Palette.Border))
                     g.DrawLine(pen, x, Height / 2, x + Line, Height / 2);
             }
         }

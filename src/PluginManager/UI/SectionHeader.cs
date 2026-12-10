@@ -29,7 +29,7 @@ namespace PluginManager.UI
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Color color = Theme.HighContrast ? SystemColors.WindowText : Theme.Dark.Gold;
+            Color color = Theme.HighContrast ? SystemColors.WindowText : Theme.Palette.Gold;
             int textWidth = Theme.MeasureLine(Text, Font).Width;
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, color, Flags);
             int x = textWidth + Px(10);

@@ -4,7 +4,7 @@ using static PluginManager.UI.UiScale;
 
 namespace PluginManager.UI
 {
-    /// <summary>A panel in the theme: dark fill, thin dark-gold frame and a coloured edge on the left.</summary>
+    /// <summary>A panel in the theme: white fill, thin warm frame and a coloured edge on the left.</summary>
     public class Card : TableLayoutPanel
     {
         private Color? _edge;

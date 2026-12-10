@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace PluginManager.UI
 {
-    /// <summary>A CheckBox drawn as a square box in the theme (gold with a dark check when ticked), followed by its text.</summary>
+    /// <summary>A CheckBox drawn as a square box in the theme (gold with a white check when ticked), followed by its text.</summary>
     public class ThemedCheckBox : CheckBox
     {
         private const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
@@ -48,8 +48,8 @@ namespace PluginManager.UI
             int box = Box;
             var r = new Rectangle(1, (Height - box) / 2, box - 1, box - 1);
             Color fill = hc ? (Checked ? SystemColors.Highlight : SystemColors.Window)
-                : Checked ? (Enabled ? Theme.Dark.Gold : Theme.Dark.Disabled) : Theme.Dark.SwitchOff;
-            Color frame = hc ? SystemColors.WindowText : Checked ? fill : Enabled ? Theme.Dark.PlainBorder : Theme.Dark.Disabled;
+                : Checked ? (Enabled ? Theme.Palette.Gold : Theme.Palette.Disabled) : Theme.Palette.SwitchOff;
+            Color frame = hc ? SystemColors.WindowText : Checked ? fill : Enabled ? Theme.Palette.PlainBorder : Theme.Palette.Disabled;
             SmoothingMode old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath path = Pill.Rounded(r, Math.Max(2, box / 6)))
@@ -60,7 +60,7 @@ namespace PluginManager.UI
             if (Checked)
             {
                 float w = r.Width;
-                Color mark = hc ? SystemColors.HighlightText : Theme.Dark.ButtonPressed;
+                Color mark = hc ? SystemColors.HighlightText : Theme.Palette.Mark;
                 using (var pen = new Pen(mark, Math.Max(1.6f, w / 7f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                     g.DrawLines(pen, new[]
                     {
@@ -72,7 +72,7 @@ namespace PluginManager.UI
             g.SmoothingMode = old;
 
             var textRect = new Rectangle(r.Right + Gap, 0, Width - r.Right - Gap, Height);
-            Color textColor = hc ? (Enabled ? SystemColors.WindowText : SystemColors.GrayText) : Enabled ? Theme.Dark.Text : Theme.Dark.CaptionText;
+            Color textColor = hc ? (Enabled ? SystemColors.WindowText : SystemColors.GrayText) : Enabled ? Theme.Palette.Text : Theme.Palette.CaptionText;
             TextRenderer.DrawText(g, Text, Font, textRect, textColor, Flags | (ShowKeyboardCues ? 0 : TextFormatFlags.HidePrefix));
 
             if (Focused && ShowFocusCues)

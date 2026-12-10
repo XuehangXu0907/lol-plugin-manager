@@ -70,7 +70,7 @@ namespace PluginManager.UI
             using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, ClientRectangle);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool hc = Theme.HighContrast;
-            Color frame = hc ? SystemColors.WindowText : Theme.Dark.Gold;
+            Color frame = hc ? SystemColors.WindowText : Theme.Palette.BadgeGold;
             int size = Math.Min(Width, Height) - 2;
             float stroke = Math.Max(1.5F, size / 22F);
             var box = new RectangleF((Width - size) / 2F, (Height - size) / 2F, size, size);
@@ -78,26 +78,26 @@ namespace PluginManager.UI
             if (_kind == EmblemKind.Pengu)
             {
                 RectangleF ring = RectangleF.Inflate(box, -stroke / 2, -stroke / 2);
-                using (var fill = new SolidBrush(hc ? SystemColors.Window : Color.FromArgb(0x2A, 0x24, 0x18))) g.FillEllipse(fill, ring);
+                using (var fill = new SolidBrush(hc ? SystemColors.Window : Theme.Palette.BadgeFill)) g.FillEllipse(fill, ring);
                 using (var pen = new Pen(frame, stroke)) g.DrawEllipse(pen, ring);
-                DrawLetters(g, "P", box, hc ? SystemColors.WindowText : Theme.Dark.GoldLight, 0.5F);
+                DrawLetters(g, "P", box, hc ? SystemColors.WindowText : Theme.Palette.BadgeText, 0.5F);
                 return;
             }
 
             using (GraphicsPath hex = Hexagon(RectangleF.Inflate(box, -stroke / 2, -stroke / 2)))
             {
-                using (var fill = new SolidBrush(hc ? SystemColors.Window : Color.FromArgb(0x10, 0x22, 0x38))) g.FillPath(fill, hex);
+                using (var fill = new SolidBrush(hc ? SystemColors.Window : Theme.Palette.BadgeFill)) g.FillPath(fill, hex);
                 using (var pen = new Pen(frame, stroke)) g.DrawPath(pen, hex);
             }
 
             if (_kind == EmblemKind.LobbyBuddy)
             {
-                DrawFigure(g, box, -0.13F, hc ? SystemColors.WindowText : Theme.Dark.GoldLight);
-                DrawFigure(g, box, 0.13F, hc ? SystemColors.WindowText : Theme.Dark.Gold);
+                DrawFigure(g, box, -0.13F, hc ? SystemColors.WindowText : Theme.Palette.BadgeText);
+                DrawFigure(g, box, 0.13F, hc ? SystemColors.WindowText : Theme.Palette.BadgeGold);
             }
             else
             {
-                DrawLetters(g, _initials, box, hc ? SystemColors.WindowText : Theme.Dark.Gold, _initials.Length > 1 ? 0.32F : 0.42F);
+                DrawLetters(g, _initials, box, hc ? SystemColors.WindowText : Theme.Palette.BadgeGold, _initials.Length > 1 ? 0.32F : 0.42F);
             }
         }
 

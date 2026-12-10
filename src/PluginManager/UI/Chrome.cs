@@ -23,8 +23,8 @@ namespace PluginManager.UI
                 using (var solid = new SolidBrush(SystemColors.WindowFrame)) e.Graphics.FillRectangle(solid, ClientRectangle);
                 return;
             }
-            using (var brush = new LinearGradientBrush(new Rectangle(-1, 0, Width + 2, Height), Theme.Dark.Gold,
-                Theme.Blend(Theme.Dark.WindowTop, Theme.Dark.GoldDark, 0.5), LinearGradientMode.Horizontal))
+            using (var brush = new LinearGradientBrush(new Rectangle(-1, 0, Width + 2, Height), Theme.Palette.Gold,
+                Theme.Blend(Theme.Palette.WindowTop, Theme.Palette.GoldDark, 0.5), LinearGradientMode.Horizontal))
                 e.Graphics.FillRectangle(brush, ClientRectangle);
         }
     }

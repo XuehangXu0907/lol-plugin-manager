@@ -41,6 +41,13 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
+        public void DialogTextMatchesTheWindow()
+        {
+            using (Form form = MessageDialog.Build("Pengu Loader is installed.", MessageKind.Info, confirm: false, owned: true))
+                Assert.Equal(10.5F, form.Font.SizeInPoints);
+        }
+
+        [Fact]
         public void ConfirmDialogEscMeansNo()
         {
             using (Form form = MessageDialog.Build("Move Lobby Buddy to the Recycle Bin?", MessageKind.Info, confirm: true, owned: true))

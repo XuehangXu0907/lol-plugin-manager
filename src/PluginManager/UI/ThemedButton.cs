@@ -132,8 +132,8 @@ namespace PluginManager.UI
             get
             {
                 if (Theme.HighContrast) return _pressed || _hover ? SystemColors.ControlLight : SystemColors.Control;
-                if (_pressed) return Theme.Dark.ButtonPressed;
-                return Theme.Dark.ButtonBottom;
+                if (_pressed) return Theme.Palette.ButtonPressed;
+                return Theme.Palette.ButtonBottom;
             }
         }
 
@@ -142,9 +142,9 @@ namespace PluginManager.UI
             get
             {
                 if (Theme.HighContrast) return Enabled ? SystemColors.ControlText : SystemColors.GrayText;
-                if (!Enabled) return Theme.Dark.Disabled;
-                if (_kind == ButtonKind.Primary || _hover) return Theme.Dark.Text;
-                return Theme.Dark.PlainText;
+                if (!Enabled) return Theme.Palette.Disabled;
+                if (_kind == ButtonKind.Primary || _hover) return Theme.Palette.Text;
+                return Theme.Palette.PlainText;
             }
         }
 
@@ -153,9 +153,9 @@ namespace PluginManager.UI
             get
             {
                 if (Theme.HighContrast) return Focused || _hover ? SystemColors.Highlight : SystemColors.ControlText;
-                if (!Enabled) return Theme.Dark.Disabled;
-                if (_kind == ButtonKind.Primary) return _hover ? Theme.Dark.GoldLight : Theme.Dark.Gold;
-                return _hover ? Theme.Dark.Gold : Theme.Dark.PlainBorder;
+                if (!Enabled) return Theme.Palette.Disabled;
+                if (_kind == ButtonKind.Primary) return _hover ? Theme.Palette.GoldLight : Theme.Palette.Gold;
+                return _hover ? Theme.Palette.Gold : Theme.Palette.PlainBorder;
             }
         }
 
@@ -169,7 +169,7 @@ namespace PluginManager.UI
             if (!Theme.HighContrast && Enabled && !_pressed)
             {
                 using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, Width, Height + 1),
-                    _hover ? Theme.Blend(Theme.Dark.ButtonTop, Theme.Dark.Gold, 0.08) : Theme.Dark.ButtonTop, Theme.Dark.ButtonBottom,
+                    _hover ? Theme.Blend(Theme.Palette.ButtonTop, Theme.Palette.Gold, 0.08) : Theme.Palette.ButtonTop, Theme.Palette.ButtonBottom,
                     System.Drawing.Drawing2D.LinearGradientMode.Vertical))
                     g.FillRectangle(fill, face);
             }
@@ -182,7 +182,7 @@ namespace PluginManager.UI
             if (!Theme.HighContrast && Enabled && _kind == ButtonKind.Primary)
             {
                 // A faint teal line inside the gold frame: the "glow" of the drafts.
-                using (var glow = new Pen(Color.FromArgb(70, Theme.Dark.Teal)))
+                using (var glow = new Pen(Color.FromArgb(70, Theme.Palette.Teal)))
                     g.DrawLine(glow, 2, Height - 3, Width - 3, Height - 3);
             }
 

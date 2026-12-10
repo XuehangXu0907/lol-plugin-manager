@@ -53,9 +53,9 @@ namespace PluginManager.UI
             var trackRect = new Rectangle(1, (Height - track.Height) / 2, track.Width, track.Height);
             bool hc = Theme.HighContrast;
             Color trackColor = hc ? (Checked ? SystemColors.Highlight : SystemColors.Window)
-                : !Enabled ? Theme.Dark.SwitchOff : Checked ? Theme.Dark.Teal : Theme.Dark.SwitchOff;
+                : !Enabled ? Theme.Palette.SwitchOff : Checked ? Theme.Palette.Teal : Theme.Palette.SwitchOff;
             Color knobColor = hc ? (Checked ? SystemColors.HighlightText : SystemColors.WindowText)
-                : !Enabled ? Theme.Dark.Disabled : Checked ? Theme.Dark.Text : Theme.Dark.Muted;
+                : !Enabled ? Theme.Palette.Disabled : Checked ? Theme.Palette.Mark : Theme.Palette.Muted;
 
             SmoothingMode old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -63,7 +63,7 @@ namespace PluginManager.UI
             {
                 using (var fill = new SolidBrush(trackColor)) g.FillPath(fill, path);
                 if (hc || !Checked)
-                    using (var frame = new Pen(hc ? SystemColors.WindowText : Theme.Dark.PlainBorder)) g.DrawPath(frame, path);
+                    using (var frame = new Pen(hc ? SystemColors.WindowText : Theme.Palette.PlainBorder)) g.DrawPath(frame, path);
             }
             int knob = track.Height - 6;
             int knobX = Checked ? trackRect.Right - 3 - knob : trackRect.Left + 3;
@@ -72,7 +72,7 @@ namespace PluginManager.UI
 
             var textRect = new Rectangle(trackRect.Right + Gap, 0, Width - trackRect.Right - Gap, Height);
             Color textColor = hc ? (Enabled ? SystemColors.WindowText : SystemColors.GrayText)
-                : Enabled ? Theme.Dark.Text : Theme.Dark.Disabled;
+                : Enabled ? Theme.Palette.Text : Theme.Palette.Disabled;
             TextRenderer.DrawText(g, Text, Font, textRect, textColor, Flags | (ShowKeyboardCues ? 0 : TextFormatFlags.HidePrefix));
 
             if (Focused && ShowFocusCues)

@@ -360,6 +360,14 @@ namespace PluginManager.Tests.UI
             return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
         }
 
+        // 9 pt read as small in a large window; the window's text is 10.5 pt.
+        [Fact]
+        public void WindowTextIsTenAndAHalfPoints()
+        {
+            using (var form = new MainForm(null, new Options()))
+                Assert.Equal(10.5F, form.Font.SizeInPoints);
+        }
+
         [Fact]
         public void AutoUpdateCheckboxFollowsTheState()
         {

@@ -4,11 +4,13 @@ using System.Runtime.InteropServices;
 
 namespace PluginManager.UI
 {
-    /// <summary>Asks Windows for a dark title bar in the theme's caption colours (Windows 10 20H1 and later; ignored elsewhere).</summary>
-    internal static class DarkTitleBar
+    /// <summary>
+    /// A light title bar in the window's top colour, so it reads as part of the window (caption colours need
+    /// Windows 11; elsewhere Windows keeps its own light title bar).
+    /// </summary>
+    internal static class TitleBar
     {
         private const int UseImmersiveDarkMode = 20;
-        private const int UseImmersiveDarkModeBefore20H1 = 19;
         private const int CaptionColor = 35;
         private const int TextColor = 36;
 
@@ -20,13 +22,11 @@ namespace PluginManager.UI
             if (hwnd == IntPtr.Zero || Theme.HighContrast) return;
             try
             {
-                int on = 1;
-                if (DwmSetWindowAttribute(hwnd, UseImmersiveDarkMode, ref on, sizeof(int)) != 0)
-                    DwmSetWindowAttribute(hwnd, UseImmersiveDarkModeBefore20H1, ref on, sizeof(int));
-                // Caption colours need Windows 11; earlier versions return an error, which is fine.
-                int caption = ColorRef(Theme.Dark.Caption);
+                int off = 0;
+                DwmSetWindowAttribute(hwnd, UseImmersiveDarkMode, ref off, sizeof(int));
+                int caption = ColorRef(Theme.Palette.WindowTop);
                 DwmSetWindowAttribute(hwnd, CaptionColor, ref caption, sizeof(int));
-                int text = ColorRef(Theme.Dark.CaptionText);
+                int text = ColorRef(Theme.Palette.Text);
                 DwmSetWindowAttribute(hwnd, TextColor, ref text, sizeof(int));
             }
             catch (DllNotFoundException) { }

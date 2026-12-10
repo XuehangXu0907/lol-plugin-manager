@@ -9,7 +9,7 @@ namespace PluginManager.UI
     /// <summary>A small rounded tag: a status ("● On") or a version chip. Outlined in its accent, or a soft fill.</summary>
     public class Pill : Label
     {
-        private Color _accent = Theme.Dark.Teal;
+        private Color _accent = Theme.Palette.Teal;
         private bool _outlined;
 
         public Pill()
@@ -48,7 +48,7 @@ namespace PluginManager.UI
             get
             {
                 if (Theme.HighContrast) return SystemColors.WindowText;
-                return _outlined || _accent.ToArgb() != Theme.Dark.Muted.ToArgb() ? _accent : Theme.ChipText;
+                return _outlined || _accent.ToArgb() != Theme.Palette.Muted.ToArgb() ? _accent : Theme.ChipText;
             }
         }
 

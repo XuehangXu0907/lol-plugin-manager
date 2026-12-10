@@ -18,6 +18,45 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        // Paths, descriptions and notes were 5:1 on navy and read as faint: secondary text keeps at least 6:1.
+        [Fact]
+        public void SecondaryTextIsClearlyReadable()
+        {
+            foreach (Color back in new[] { Theme.Palette.Panel, Theme.Palette.WindowTop, Theme.Palette.WindowBottom, Theme.Palette.Caption })
+            {
+                double ratio = Theme.Contrast(Theme.Palette.Muted, back);
+                Assert.True(ratio >= 6.0, "muted on " + back + " is " + ratio.ToString("0.00") + ":1");
+            }
+        }
+
+        // A disabled button ("Update all" with nothing to update) was 2.7:1, nearly invisible: at least 3:1.
+        [Fact]
+        public void DisabledTextStaysVisible()
+        {
+            foreach (Color back in new[] { Theme.Palette.ButtonBottom, Theme.Palette.Caption, Theme.Palette.Panel })
+            {
+                double ratio = Theme.Contrast(Theme.Palette.Disabled, back);
+                Assert.True(ratio >= 3.0, "disabled on " + back + " is " + ratio.ToString("0.00") + ":1");
+            }
+        }
+
+        // Emblems stay dark badges like the app icon; their letters and figures must read on the badge.
+        [Fact]
+        public void BadgeLettersReadOnTheBadge()
+        {
+            Assert.True(Theme.Contrast(Theme.Palette.BadgeText, Theme.Palette.BadgeFill) >= 4.5);
+            Assert.True(Theme.Contrast(Theme.Palette.BadgeGold, Theme.Palette.BadgeFill) >= 4.5);
+            Assert.True(Theme.Contrast(Theme.Palette.BadgeFill, Theme.Palette.Panel) >= 3.0, "the badge stands out on a card");
+        }
+
+        // Check marks and the switch knob are white on the gold or teal fill.
+        [Fact]
+        public void MarksStandOutOnTheirFill()
+        {
+            Assert.True(Theme.Contrast(Theme.Palette.Mark, Theme.Palette.Gold) >= 3.0);
+            Assert.True(Theme.Contrast(Theme.Palette.Mark, Theme.Palette.Teal) >= 3.0);
+        }
+
         [Fact]
         public void ContrastOfBlackOnWhiteIs21()
         {
@@ -118,15 +157,18 @@ namespace PluginManager.Tests.UI
             Assert.Equal(EmblemKind.Initials, Emblem.KindFor("x"));
         }
 
+        // The user found the dark navy window hard to read and its colours uncomfortable, and chose the light
+        // option (B) from three renders on 2026-12-10: warm off-white window, white cards, dark text, gold accents.
         [Fact]
-        public void DarkThemeUsesThePalette()
+        public void ThemeUsesTheLightPalette()
         {
             Theme.UseHighContrast(false);
             try
             {
-                Assert.Equal(Color.FromArgb(0xF0, 0xE6, 0xD2).ToArgb(), Theme.Text.ToArgb());
-                Assert.Equal(Color.FromArgb(0x0D, 0x1B, 0x2C).ToArgb(), Theme.Panel.ToArgb());
-                Assert.Equal(Color.FromArgb(0x0A, 0xC8, 0xB9).ToArgb(), Theme.Teal.ToArgb());
+                Assert.Equal(Color.FromArgb(0x1F, 0x23, 0x28).ToArgb(), Theme.Text.ToArgb());
+                Assert.Equal(Color.FromArgb(0xFF, 0xFF, 0xFF).ToArgb(), Theme.Panel.ToArgb());
+                Assert.Equal(Color.FromArgb(0xF6, 0xF3, 0xEC).ToArgb(), Theme.WindowTop.ToArgb());
+                Assert.Equal(Color.FromArgb(0x0A, 0x75, 0x6B).ToArgb(), Theme.Teal.ToArgb());
                 using (var card = new Card())
                     Assert.Equal(Theme.Panel.ToArgb(), card.BackColor.ToArgb());
             }

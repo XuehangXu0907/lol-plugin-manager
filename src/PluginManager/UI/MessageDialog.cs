@@ -75,7 +75,7 @@ namespace PluginManager.UI
     {
         public static Form Create(bool owned)
         {
-            var font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", 9F);
+            var font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", MainForm.TextSize);
             var form = new Form
             {
                 Text = Strings.Get("title"),
@@ -92,7 +92,7 @@ namespace PluginManager.UI
                 BackColor = Theme.Panel,
                 ForeColor = Theme.Text
             };
-            form.HandleCreated += (s, e) => DarkTitleBar.Apply(form.Handle);
+            form.HandleCreated += (s, e) => TitleBar.Apply(form.Handle);
             form.Disposed += (s, e) => font.Dispose();
             return form;
         }

@@ -51,7 +51,10 @@ namespace PluginManager.UI
         // Set by an action: shown once the reload that follows it has finished.
         private Func<string> _afterReload;
 
-        public MainForm(Controller controller, Options options) : this(controller, options, 9F) { }
+        public MainForm(Controller controller, Options options) : this(controller, options, TextSize) { }
+
+        /// <summary>The window's text size in points (9 pt read as small).</summary>
+        internal const float TextSize = 10.5F;
 
         // fontSize lets layout tests render large text in a 96-DPI window.
         internal MainForm(Controller controller, Options options, float fontSize)
@@ -271,7 +274,7 @@ namespace PluginManager.UI
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            DarkTitleBar.Apply(Handle);
+            TitleBar.Apply(Handle);
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
