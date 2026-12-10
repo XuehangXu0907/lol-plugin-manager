@@ -518,7 +518,7 @@ namespace PluginManager.UI
             if (_guideDecided || _state == null || _state.LoadFailed) return;
             _guideDecided = true;
             bool? done = _options.ForceGuide || _options.NoSelfInstall ? (bool?)null : _controller.GuideDone();
-            if (Guide.ShouldShow(_state, done, _options)) StartGuide(GuideStep.Welcome);
+            if (Guide.ShouldShow(_state, done, _options)) StartGuide(Guide.FirstStep(_options));
             else if (Guide.ShouldMarkDone(_state, done, _options)) _controller.MarkGuideDone();
         }
 

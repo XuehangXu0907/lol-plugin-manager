@@ -1,6 +1,7 @@
 # End-to-end smoke test: drives the real Leagueforge.exe on FAKE Pengu folders with UI Automation.
 # Safety: the exe is only started with --pengu-dir pointing under -Root; the real D:\Pengu Loader and the
-# IFEO value are only read (before and after) and must not change. Never clicks pengu-install / pengu-toggle.
+# IFEO value are only read (before and after) and must not change. Never clicks pengu-install / pengu-toggle, nor the
+# guide's Pengu Loader button.
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Root,
@@ -118,6 +119,12 @@ function Get-Ifeo {
 }
 
 # ---- UI Automation helpers ----
+# The real settings file: test flags must never write it (the guide neither reads nor saves guideDone there).
+function Get-SettingsHash {
+    $path = Join-Path $env:LOCALAPPDATA 'LoL Plugin Manager\settings.json'
+    if (Test-Path -LiteralPath $path) { return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
+    return 'none'
+}
 function Get-Windows($proc) {
     $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
     return @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))
@@ -414,6 +421,64 @@ try {
         if ($bytes.Length -gt $logBefore) { $logText = [System.Text.Encoding]::UTF8.GetString($bytes, [int]$logBefore, $bytes.Length - [int]$logBefore) }
     }
     Check 'phase3 background.log records the run' ($logText -match 'background mode starting \(once\)' -and $logText -match 'Background check done: updated 1, failed 0') "new log text: $logText"
+
+    # ================= Phase 4: the first-run guide, forced with --guide (test flags save no setting) =================
+    Write-Host '--- phase 4 ---'
+    $settingsBefore = Get-SettingsHash
+    $root4 = Join-Path $Root 'phase4'
+
+    # 4a: no Pengu Loader. Steps 1 and 2; the install button is read, never clicked; Skip leads to the main window.
+    $noPengu4 = Join-Path $root4 'nopengu'
+    New-Item -ItemType Directory -Force $noPengu4 | Out-Null
+    $proc = Start-App $Exe @('--guide', '--pengu-dir', $noPengu4, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
+    $main = Get-MainWindow $proc 30
+    $next = Wait-Control $proc $main 'guide-next' 90
+    Wait-Enabled $proc $main 30
+    Pass 'phase4 opens with the guide'
+    Save-Shot $main (Join-Path $ShotDir 'guide-1.png')
+    Check-Layout $main 'phase4 step 1'
+    Click-Element $next
+    Wait-Until $proc $main 15 { (Get-NamedControls $main)['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5 Pengu Loader'), 'Install Pengu Loader') } 'step 2 offering to install Pengu Loader'
+    Pass 'phase4 step 2 offers to install Pengu Loader (not clicked)'
+    Save-Shot $main (Join-Path $ShotDir 'guide-2.png')
+    Check-Layout $main 'phase4 step 2'
+    Click-Element (Get-NamedControls $main)['guide-skip']
+    Wait-Until $proc $main 15 { -not (Get-NamedControls $main).ContainsKey('guide') } 'the guide to close'
+    Check 'phase4 skip shows the main window' ((Get-NamedControls $main).ContainsKey('pengu-install')) 'pengu-install missing'
+    Stop-App $proc; $proc = $null
+
+    # 4b: Pengu Loader present but off (a fake folder never is on) and Lobby Buddy missing: open at step 3, install
+    # from the local release, go on to step 4 and finish.
+    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root4 | Out-Null
+    $pengu4 = Join-Path $root4 'pengu'
+    Remove-Item -LiteralPath (Join-Path $pengu4 'plugins\room-shuffle') -Recurse -Force
+    $proc = Start-App $Exe @('--guide-step', 'plugins', '--pengu-dir', $pengu4, '--release-dir', (Join-Path $root4 'releases'), '--no-self-install')
+    $main = Get-MainWindow $proc 30
+    $null = Wait-Control $proc $main 'guide-plugin:lobby-buddy' 90
+    Wait-Enabled $proc $main 30
+    $names = Get-NamedControls $main
+    Check 'phase4 step 3 offers to install the ticked plugins' ($names['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5\u6240\u9009'), 'Install selected')) "guide-next is '$($names['guide-next'].Current.Name)'"
+    Save-Shot $main (Join-Path $ShotDir 'guide-3.png')
+    Check-Layout $main 'phase4 step 3'
+    Click-Element $names['guide-next']
+    $lb4 = Join-Path $pengu4 'plugins\lobby-buddy\index.js'
+    Wait-Until $proc $main 60 { Test-Path -LiteralPath $lb4 } 'lobby-buddy installed from the local release'
+    Wait-Enabled $proc $main 60
+    Check 'phase4 guide installs lobby-buddy 1.4.0' ((Read-Version $lb4) -eq '1.4.0') "VERSION = $(Read-Version $lb4)"
+    Wait-Until $proc $main 15 { (Get-NamedControls $main).ContainsKey('guide-result:lobby-buddy') } 'the installed mark under Lobby Buddy'
+    Pass 'phase4 step 3 shows the plugin as installed'
+    Save-Shot $main (Join-Path $ShotDir 'guide-3-installed.png')
+    Click-Element (Get-NamedControls $main)['guide-next']
+    $null = Wait-Control $proc $main 'guide-client-check' 15
+    Pass 'phase4 step 4 shows the client check'
+    Save-Shot $main (Join-Path $ShotDir 'guide-4.png')
+    Check-Layout $main 'phase4 step 4'
+    Click-Element (Get-NamedControls $main)['guide-next']
+    Wait-Until $proc $main 15 { -not (Get-NamedControls $main).ContainsKey('guide') } 'the guide to close'
+    Check 'phase4 finish shows the main window' ((Get-NamedControls $main).ContainsKey('remove:lobby-buddy')) 'remove:lobby-buddy missing'
+    Stop-App $proc; $proc = $null
+    $settingsAfter = Get-SettingsHash
+    Check 'phase4 leaves settings.json unchanged' ($settingsAfter -eq $settingsBefore) "before $settingsBefore, after $settingsAfter"
 }
 catch {
     Fail 'smoke run' $_.Exception.Message

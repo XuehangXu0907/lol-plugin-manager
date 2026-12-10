@@ -37,6 +37,9 @@ namespace PluginManager.UI
         // Plugin keys the friend unticked: a reload keeps their choice.
         private readonly HashSet<string> _unchecked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<ThemedCheckBox> _boxes = new List<ThemedCheckBox>();
+        // Check boxes of plugins not installed yet. Never filtered on Enabled: that is false whenever the window is
+        // disabled, and the guide is rendered while the window reloads.
+        private readonly List<ThemedCheckBox> _choices = new List<ThemedCheckBox>();
         // Labels that wrap at the card's width, with how far they are indented inside it.
         private readonly List<KeyValuePair<Label, int>> _wrapping = new List<KeyValuePair<Label, int>>();
 
@@ -67,7 +70,7 @@ namespace PluginManager.UI
         /// <summary>Ticked plugins that are not installed yet.</summary>
         public IList<string> SelectedPluginKeys
         {
-            get { return _boxes.Where(b => b.Checked && b.Enabled).Select(b => (string)b.Tag).ToList(); }
+            get { return _choices.Where(b => b.Checked).Select(b => (string)b.Tag).ToList(); }
         }
 
         public bool AutoUpdate
@@ -243,6 +246,7 @@ namespace PluginManager.UI
 
                 _extra.SuspendLayout();
                 _boxes.Clear();
+                _choices.Clear();
                 _autoUpdate = null;
                 _clientCheck = null;
                 _openLog = null;
@@ -390,8 +394,12 @@ namespace PluginManager.UI
                 Enabled = !installed,
                 Margin = new Padding(0)
             };
-            box.CheckedChanged += (s, e) => OnPluginTicked(box);
             _boxes.Add(box);
+            if (!installed)
+            {
+                box.CheckedChanged += (s, e) => OnPluginTicked(box);
+                _choices.Add(box);
+            }
             line.Controls.Add(box, 1, 0);
 
             int indent = emblem.Width + emblem.Margin.Horizontal;
@@ -432,7 +440,7 @@ namespace PluginManager.UI
 
         private void OnPluginTicked(ThemedCheckBox box)
         {
-            if (_rendering || !box.Enabled) return;
+            if (_rendering) return;
             var key = (string)box.Tag;
             if (box.Checked) _unchecked.Remove(key);
             else _unchecked.Add(key);

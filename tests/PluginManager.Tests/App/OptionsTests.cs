@@ -40,6 +40,22 @@ namespace PluginManager.Tests.App
             Assert.True(o.ForceGuide);
             Assert.False(o.NoSelfInstall);
             Assert.False(Options.Parse(new string[0]).ForceGuide);
+        }
+
+        // For the smoke test: a fake Pengu Loader folder is never on, so the guide cannot get past step 2 by itself.
+        [Fact]
+        public void GuideStepFlagStartsTheGuideAtThatStep()
+        {
+            Options o = Options.Parse(new[] { "--guide-step", "Plugins" });
+            Assert.True(o.ForceGuide);
+            Assert.False(o.NoSelfInstall);
+            Assert.Equal(PluginManager.App.GuideStep.Plugins, o.GuideStart);
+            Assert.Equal(PluginManager.App.GuideStep.Plugins, Guide.FirstStep(o));
+
+            Options bad = Options.Parse(new[] { "--guide-step", "nonsense" });
+            Assert.Null(bad.GuideStart);
+            Assert.False(bad.ForceGuide);
+            Assert.Equal(PluginManager.App.GuideStep.Welcome, Guide.FirstStep(new Options()));
 
             Options withTestFlag = Options.Parse(new[] { "--background", "--pengu-dir", @"X:\p" });
             Assert.True(withTestFlag.Background);

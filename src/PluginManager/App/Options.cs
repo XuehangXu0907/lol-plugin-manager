@@ -24,6 +24,10 @@ namespace PluginManager.App
         /// <summary>--guide: show the first-run guide whatever the setup and the saved setting. Does not disable self-install.</summary>
         public bool ForceGuide { get; set; }
 
+        /// <summary>--guide-step welcome|pengu|plugins|done: forces the guide and opens it at that step. For the smoke test,
+        /// whose fake Pengu Loader folder is never on (turning it on would change the real IFEO value).</summary>
+        public GuideStep? GuideStart { get; set; }
+
         /// <summary>--pengu-dir was present, with or without a value: the locator must not be used.</summary>
         public bool PenguDirGiven
         {
@@ -59,6 +63,17 @@ namespace PluginManager.App
                 if (Is(flag, "--guide"))
                 {
                     options.ForceGuide = true;
+                    continue;
+                }
+                if (Is(flag, "--guide-step"))
+                {
+                    GuideStep step;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)
+                        && Enum.TryParse(args[++i], true, out step) && Enum.IsDefined(typeof(GuideStep), step))
+                    {
+                        options.GuideStart = step;
+                        options.ForceGuide = true;
+                    }
                     continue;
                 }
                 bool takesValue = Is(flag, "--pengu-dir") || Is(flag, "--catalog") || Is(flag, "--release-dir")

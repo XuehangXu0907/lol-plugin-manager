@@ -36,6 +36,12 @@ namespace PluginManager.App
             return ShouldPersist(options) && !options.ForceGuide && guideDone != true && !state.LoadFailed && !SetupIncomplete(state);
         }
 
+        /// <summary>Where the guide opens: the welcome step, or the step --guide-step names.</summary>
+        public static GuideStep FirstStep(Options options)
+        {
+            return options.GuideStart ?? GuideStep.Welcome;
+        }
+
         public static GuideStep Next(GuideStep step)
         {
             return step == GuideStep.Done ? step : step + 1;

@@ -123,6 +123,22 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        // The window disables all its content while it reloads, and the guide is rendered during that reload.
+        [Fact]
+        public void PluginStepIsReadyWhenRenderedWhileTheWindowIsBusy()
+        {
+            using (var host = new Panel())
+            {
+                var panel = new GuidePanel();
+                host.Controls.Add(panel);
+                host.Enabled = false;
+                panel.Render(State(true, true, false), GuideStep.Plugins, ClientLoadState.NotRunning);
+                host.Enabled = true;
+                Assert.Equal(new[] { "lobby-buddy" }, panel.SelectedPluginKeys);
+                Assert.True(Named<Button>(panel, "guide-next").Enabled);
+            }
+        }
+
         [Fact]
         public void UncheckedPluginStaysUncheckedAfterAReload()
         {
