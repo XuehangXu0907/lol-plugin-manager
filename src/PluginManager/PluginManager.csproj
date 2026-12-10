@@ -13,6 +13,7 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>leagueforge.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Net.Http" />
@@ -24,6 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\catalog.json" LogicalName="PluginManager.catalog.json" />
+    <EmbeddedResource Include="leagueforge.ico" LogicalName="PluginManager.leagueforge.ico" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PluginManager.Tests" />

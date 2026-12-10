@@ -50,6 +50,7 @@ namespace PluginManager.UI
             AutoScaleMode = AutoScaleMode.Dpi;
             // "Leagueforge 1.0.0": the product name alone stays the shortcut and dialog title.
             Text = Strings.Get("title") + " " + AppInfo.Version;
+            Icon = AppIcon.Shared;
             Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", fontSize);
             _bold = new Font(Font, FontStyle.Bold);
             ClientSize = new Size(640, 560);

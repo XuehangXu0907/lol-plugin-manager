@@ -19,6 +19,7 @@ namespace PluginManager.UI
             var form = new Form
             {
                 Text = Strings.Get("title"),
+                Icon = AppIcon.Shared,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 StartPosition = owned ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen,
                 MinimizeBox = false,

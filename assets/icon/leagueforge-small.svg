@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Leagueforge icon for 16-24 px: no inner ring, a thicker frame, a larger piece. -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0E6D2"/><stop offset=".45" stop-color="#C8AA6E"/><stop offset="1" stop-color="#785A28"/></linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16304E"/><stop offset="1" stop-color="#050E1A"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9FF5EC"/><stop offset="1" stop-color="#0A9A8F"/></linearGradient>
+  </defs>
+  <path d="M50 4 L90 27 V73 L50 96 L10 73 V27 Z" fill="url(#navy)" stroke="url(#gold)" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M32 40 H45 A6.5 6.5 0 1 1 55 40 H68 V53 A6.5 6.5 0 1 1 68 63 V76 H32 V63 A6.5 6.5 0 1 0 32 53 Z" transform="translate(50 50) scale(1.2) translate(-55.75 -52.25)" fill="url(#teal)"/>
+</svg>
