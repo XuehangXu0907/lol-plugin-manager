@@ -52,6 +52,27 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        // MeasureText with VerticalCenter and no size returns a too-small height; every control must fit a full line.
+        [Fact]
+        public void EveryOwnerDrawnControlIsAtLeastOneLineTall()
+        {
+            using (var large = new Font("Segoe UI", 18F))
+            {
+                int line = TextRenderer.MeasureText("Ag", large).Height;
+                using (var button = new ThemedButton { Text = "Update all", Font = large })
+                    Assert.True(button.PreferredSize.Height > line, "button " + button.PreferredSize.Height + " vs line " + line);
+                using (var toggle = new ToggleSwitch { Text = "Update", Font = large })
+                    Assert.True(toggle.PreferredSize.Height >= line, "switch " + toggle.PreferredSize.Height + " vs line " + line);
+                using (var pill = new Pill { Text = "New 1.4.0", Font = large })
+                    Assert.True(pill.PreferredSize.Height >= line, "pill " + pill.PreferredSize.Height + " vs line " + line);
+                using (var header = new SectionHeader { Text = "Plugins  1", Font = large })
+                {
+                    header.ApplyWidth(400);
+                    Assert.True(header.Height >= line, "header " + header.Height + " vs line " + line);
+                }
+            }
+        }
+
         [Fact]
         public void ThemedButtonKeepsItsMinimumSize()
         {

@@ -6,12 +6,11 @@ using static PluginManager.UI.UiScale;
 
 namespace PluginManager.UI
 {
-    /// <summary>A small rounded tag: a status ("● on") or a version chip. Outlined in its accent, or a soft fill.</summary>
+    /// <summary>A small rounded tag: a status ("● On") or a version chip. Outlined in its accent, or a soft fill.</summary>
     public class Pill : Label
     {
         private Color _accent = Theme.Dark.Teal;
         private bool _outlined;
-        private bool _dot;
 
         public Pill()
         {
@@ -35,30 +34,13 @@ namespace PluginManager.UI
             set { _outlined = value; Invalidate(); }
         }
 
-        /// <summary>A small filled dot before the text, for a status.</summary>
-        public bool Dot
-        {
-            get { return _dot; }
-            set
-            {
-                _dot = value;
-                if (AutoSize && Parent != null) Parent.PerformLayout(this, "Dot");
-                Invalidate();
-            }
-        }
-
-        private int DotSpace
-        {
-            get { return _dot ? Math.Max(8, Font.Height / 2) : 0; }
-        }
-
         private const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
 
         public override Size GetPreferredSize(Size proposedSize)
         {
-            Size text = TextRenderer.MeasureText(Text ?? string.Empty, Font, Size.Empty, Flags);
-            return new Size(text.Width + DotSpace + Padding.Horizontal + 2, text.Height + Padding.Vertical + 2);
+            Size text = Theme.MeasureLine(Text, Font);
+            return new Size(text.Width + Padding.Horizontal + 2, text.Height + Padding.Vertical + 2);
         }
 
         internal Color TextColor
@@ -86,14 +68,9 @@ namespace PluginManager.UI
                     using (var pen = new Pen(Theme.HighContrast ? SystemColors.WindowText : _accent)) g.DrawPath(pen, path);
             }
             int x = Padding.Left + 1;
-            if (_dot)
-            {
-                int d = Math.Max(4, Font.Height / 4);
-                using (var fill = new SolidBrush(TextColor)) g.FillEllipse(fill, x, (Height - d) / 2, d, d);
-                x += DotSpace;
-            }
             g.SmoothingMode = old;
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, Width - x, Height), TextColor, Theme.ChipFill(_accent, back), Flags);
+            // No background for the text: its box would cover the outline.
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, Width - x, Height), TextColor, Flags);
         }
 
         internal static GraphicsPath Rounded(Rectangle r, int radius)

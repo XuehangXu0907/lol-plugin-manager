@@ -36,7 +36,7 @@ namespace PluginManager.UI
         public override Size GetPreferredSize(Size proposedSize)
         {
             Size track = TrackSize;
-            Size text = TextRenderer.MeasureText(Text ?? string.Empty, Font, Size.Empty, Flags);
+            Size text = Theme.MeasureLine(Text, Font);
             return new Size(track.Width + Gap + text.Width + 4, Math.Max(track.Height, text.Height) + 4);
         }
 
@@ -77,7 +77,7 @@ namespace PluginManager.UI
 
             if (Focused && ShowFocusCues)
             {
-                Size text = TextRenderer.MeasureText(Text ?? string.Empty, Font, Size.Empty, Flags);
+                Size text = Theme.MeasureLine(Text, Font);
                 var focus = new Rectangle(textRect.Left - 2, (Height - text.Height) / 2 - 1, text.Width + 3, text.Height + 2);
                 ControlPaint.DrawFocusRectangle(g, focus, textColor, BackColor);
             }

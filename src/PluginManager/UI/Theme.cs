@@ -141,6 +141,26 @@ namespace PluginManager.UI
             ("gold chip text on gold chip", Dark.Gold, Blend(Dark.Panel, Dark.Gold, 0.12)),
         };
 
+        /// <summary>
+        /// One line of text, measured. Alignment flags must stay out: with VerticalCenter and no size, MeasureText
+        /// returns about half the real height.
+        /// </summary>
+        public static Size MeasureLine(string text, Font font)
+        {
+            return TextRenderer.MeasureText(text ?? string.Empty, font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
+
+        /// <summary>Gold links that underline on hover (system link colours in high-contrast mode).</summary>
+        public static void StyleLink(LinkLabel link)
+        {
+            if (HighContrast) return;
+            link.LinkColor = Dark.Gold;
+            link.VisitedLinkColor = Dark.Gold;
+            link.ActiveLinkColor = Dark.GoldLight;
+            link.LinkBehavior = LinkBehavior.HoverUnderline;
+        }
+
         /// <summary>The window's vertical gradient (solid in high-contrast mode).</summary>
         public static void PaintWindow(Graphics g, Rectangle area, Rectangle clip)
         {

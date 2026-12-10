@@ -268,6 +268,30 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ShowWindow(System.IntPtr hwnd, int command);
+
+        // With large text the list has to scroll; the cards leave room for the vertical bar, so no horizontal one.
+        // Scroll bars are only decided for a visible window: it is shown far off-screen and never activated.
+        [Fact]
+        public void LongListScrollsOnlyVertically()
+        {
+            ViewState state = StateWithRows();
+            WithDescription(state.CatalogRows[0]);
+            using (var form = new MainForm(null, new Options(), 18F))
+            {
+                form.ShowInTaskbar = false;
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new System.Drawing.Point(-32000, -32000);
+                ShowWindow(form.Handle, 4); // SW_SHOWNOACTIVATE
+                form.Render(state);
+                form.PerformLayout();
+                ScrollList list = All(form).OfType<ScrollList>().Single();
+                Assert.True(list.VerticalScroll.Visible, "the test needs a list that scrolls");
+                Assert.False(list.HorizontalScroll.Visible, "client " + list.ClientSize + ", display " + list.DisplayRectangle);
+            }
+        }
+
         [Fact]
         public void AutoUpdateCheckboxFollowsTheState()
         {
@@ -303,6 +327,128 @@ namespace PluginManager.Tests.UI
                 Assert.Contains("pengu-install", buttons);
                 Assert.Contains(All(form).OfType<Label>(), l => l.Text == Strings.Get("load.failed"));
                 Assert.DoesNotContain(All(form).OfType<Label>(), l => l.Text == Strings.Get("offline"));
+            }
+        }
+
+        [Fact]
+        public void HeaderShowsTheProductName()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                Assert.Equal("Leagueforge", All(form).Single(c => c.Name == "app-title").Text);
+                Assert.Equal(Strings.Get("subtitle"), All(form).Single(c => c.Name == "app-subtitle").Text);
+            }
+        }
+
+        [Fact]
+        public void RowMainActionIsPrimary()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                List<ThemedButton> buttons = All(form).OfType<ThemedButton>().ToList();
+                Assert.Equal(ButtonKind.Primary, buttons.Single(b => b.Name == "update:lobby-buddy").Kind);
+                Assert.Equal(ButtonKind.Plain, buttons.Single(b => b.Name == "toggle:lobby-buddy").Kind);
+                Assert.Equal(ButtonKind.Plain, buttons.Single(b => b.Name == "remove:lobby-buddy").Kind);
+                Assert.Equal(ButtonKind.Primary, buttons.Single(b => b.Name == "update-all").Kind);
+            }
+            var install = new PluginRowView(Row(RowState.NotInstalled, true, false, false, false), System.Drawing.SystemFonts.DefaultFont);
+            Assert.Equal(ButtonKind.Primary, All(install).OfType<ThemedButton>().Single().Kind);
+        }
+
+        [Fact]
+        public void EveryButtonIsThemed()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                Assert.All(All(form).OfType<Button>(), b => Assert.IsType<ThemedButton>(b));
+                form.Render(StateWithoutPengu());
+                Assert.All(All(form).OfType<Button>(), b => Assert.IsType<ThemedButton>(b));
+            }
+        }
+
+        private static string[] Chips(PluginRow row)
+        {
+            return PluginRowView.VersionChips(row).Select(c => c.Text + (c.IsNew ? " [new]" : "")).ToArray();
+        }
+
+        [Fact]
+        public void VersionChipsByState()
+        {
+            Assert.Equal(new[] { "Installed 1.3.0", "New 1.4.0 [new]" }, Chips(Row(RowState.Outdated, false, true, true, true)));
+            Assert.Equal(new[] { "1.3.0 up to date" }, Chips(Row(RowState.Current, false, false, true, true)));
+            Assert.Equal(new[] { "1.3.0 up to date", "Off" }, Chips(Row(RowState.Current, false, false, true, true, false)));
+            Assert.Equal(new[] { "Development copy (link)" }, Chips(Row(RowState.Linked, false, false, true, false)));
+            Assert.Equal(new[] { "Version unknown" }, Chips(Row(RowState.Unknown, false, false, true, true)));
+            Assert.Empty(Chips(Row(RowState.NotInstalled, true, false, false, false)));
+
+            PluginRow unreadable = Row(RowState.Outdated, false, true, true, true);
+            unreadable.Installed.Version = null;
+            Assert.Equal(new[] { "Version unknown", "New 1.4.0 [new]" }, Chips(unreadable));
+
+            var other = new PluginRow { Installed = new InstalledPlugin { Name = "x", Enabled = true }, State = RowState.Current };
+            Assert.Empty(Chips(other));
+        }
+
+        [Fact]
+        public void RowShowsItsChipsAndKeepsTheVersionForScreenReaders()
+        {
+            var view = new PluginRowView(Row(RowState.Outdated, false, true, true, true), System.Drawing.SystemFonts.DefaultFont);
+            List<Pill> pills = All(view).OfType<Pill>().ToList();
+            Assert.Equal(new[] { "Installed 1.3.0", "New 1.4.0" }, pills.Select(p => p.Text).ToArray());
+            Assert.True(pills[1].Outlined);
+            Assert.Equal(Theme.Teal, pills[1].Accent);
+            Assert.Equal("1.3.0 → 1.4.0", view.AccessibleDescription);
+            Assert.Equal(EmblemKind.LobbyBuddy, All(view).OfType<Emblem>().Single().Kind);
+        }
+
+        [Fact]
+        public void PenguStatusIsAPillInTeal()
+        {
+            var panel = new PenguPanel();
+            panel.Render(new PenguInfo { Dir = @"X:\Pengu Loader", Version = "1.1.6", Activated = true });
+            Pill status = All(panel).OfType<Pill>().Single(l => l.Name == "pengu-status");
+            Assert.Equal(Theme.Teal, status.Accent);
+            Assert.True(status.Outlined);
+            Assert.Equal(EmblemKind.Pengu, All(panel).OfType<Emblem>().Single().Kind);
+
+            panel.Render(new PenguInfo { Dir = @"X:\Pengu Loader", Version = "1.1.6", Activated = false });
+            status = All(panel).OfType<Pill>().Single(l => l.Name == "pengu-status");
+            Assert.Equal(Theme.Muted, status.Accent);
+            Assert.Equal(ButtonKind.Primary, All(panel).OfType<ThemedButton>().Single(b => b.Name == "pengu-toggle").Kind);
+        }
+
+        [Fact]
+        public void AutoUpdateIsAToggleSwitch()
+        {
+            using (var form = new MainForm(null, new Options()))
+                Assert.IsType<ToggleSwitch>(All(form).Single(c => c.Name == "auto-update"));
+        }
+
+        [Fact]
+        public void SectionHeadersCountThePlugins()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                Assert.Equal("Plugins  1", All(form).Single(c => c.Name == "plugins-header").Text);
+                Assert.Equal(Strings.Get("others") + "  1", All(form).Single(c => c.Name == "others-header").Text);
+            }
+        }
+
+        [Fact]
+        public void BannersAreCardsWithAColouredEdge()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                Card offline = All(form).OfType<Card>().Single(c => c.Controls.OfType<Label>().Any(l => l.Name == "banner-text"));
+                Assert.Equal(Theme.Teal, offline.Edge);
+                form.RenderLoadFailure();
+                Card failed = All(form).OfType<Card>().Single(c => c.Controls.OfType<Label>().Any(l => l.Name == "banner-text"));
+                Assert.Equal(Theme.Error, failed.Edge);
             }
         }
 

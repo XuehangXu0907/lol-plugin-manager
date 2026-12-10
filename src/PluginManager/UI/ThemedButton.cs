@@ -87,7 +87,7 @@ namespace PluginManager.UI
         public override Size GetPreferredSize(Size proposedSize)
         {
             // Measured with the bold face a primary button draws, plus the padding and a 1 px frame on each side.
-            Size text = TextRenderer.MeasureText(Text ?? string.Empty, TextFont, Size.Empty, Flags);
+            Size text = Theme.MeasureLine(Text, TextFont);
             int width = text.Width + Padding.Horizontal + 2;
             int height = text.Height + Padding.Vertical + 2;
             width = Math.Max(width, MinimumSize.Width);

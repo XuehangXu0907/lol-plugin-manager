@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using PluginManager.App;
@@ -20,11 +21,13 @@ namespace PluginManager.UI
         private readonly TableLayoutPanel _root = new TableLayoutPanel();
         private readonly TableLayoutPanel _banner = new TableLayoutPanel();
         private readonly PenguPanel _pengu = new PenguPanel();
-        private readonly FlowLayoutPanel _list = new FlowLayoutPanel();
-        private readonly Button _updateAll = new Button();
-        private readonly CheckBox _autoUpdate = new CheckBox();
+        private readonly ScrollList _list = new ScrollList();
+        private readonly ThemedButton _updateAll = new ThemedButton();
+        private readonly ToggleSwitch _autoUpdate = new ToggleSwitch();
 
         private Font _bold;
+        private Font _titleFont;
+        private Image _iconImage;
         private ViewState _state;
         private bool _busy;
         private bool _closing;
@@ -53,16 +56,21 @@ namespace PluginManager.UI
             Icon = AppIcon.Shared;
             Font = new Font(Strings.Lang == "zh" ? "Microsoft YaHei UI" : "Segoe UI", fontSize);
             _bold = new Font(Font, FontStyle.Bold);
-            ClientSize = new Size(640, 560);
+            _titleFont = new Font(Font.FontFamily, fontSize + 7, FontStyle.Bold);
+            ClientSize = new Size(860, 640);
             StartPosition = FormStartPosition.CenterScreen;
-            Padding = new Padding(12);
+            Padding = new Padding(0);
+            BackColor = Theme.WindowMid;
+            ForeColor = Theme.Text;
+            // The gradient is painted by the form; children with a transparent back colour show it through.
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
             BuildLayout();
             ResumeLayout(false);
             PerformLayout();
 
             // Set after the scale pass, in device pixels.
-            MinimumSize = SizeFromClientSize(PxSize(640, 440));
+            MinimumSize = SizeFromClientSize(PxSize(720, 560));
             FitToScreen(Screen.FromPoint(MousePosition).WorkingArea);
 
             Shown += async (s, e) =>
@@ -84,23 +92,32 @@ namespace PluginManager.UI
         {
             _root.Name = "root";
             _root.Dock = DockStyle.Fill;
+            _root.BackColor = Color.Transparent;
+            _root.Margin = new Padding(0);
+            _root.Padding = new Padding(0);
             _root.ColumnCount = 1;
             // A fixed 100% column: without it the column takes the widest child's preferred width (the one-line
             // footer) and every docked child is laid out wider than the window.
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            _root.RowCount = 4;
+            _root.RowCount = 6;
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
+            var rule = new GoldRule { Dock = DockStyle.Fill, Height = 1, Margin = new Padding(20, 10, 20, 14) };
+
             _banner.AutoSize = true;
             _banner.ColumnCount = 1;
             _banner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             _banner.Dock = DockStyle.Fill;
-            _banner.Margin = new Padding(0, 0, 0, 8);
+            _banner.BackColor = Color.Transparent;
+            _banner.Margin = new Padding(20, 0, 20, 4);
 
             _pengu.Dock = DockStyle.Fill;
+            _pengu.Margin = new Padding(20, 0, 20, 10);
             _pengu.InstallRequested += () => Fire(InstallPenguAsync);
             _pengu.ToggleRequested += () => Fire(TogglePenguAsync);
             _pengu.FolderChosen += path => Fire(() => ChoosePenguFolderAsync(path));
@@ -109,41 +126,98 @@ namespace PluginManager.UI
             _list.FlowDirection = FlowDirection.TopDown;
             _list.WrapContents = false;
             _list.AutoScroll = true;
-            _list.Margin = new Padding(0);
+            _list.BackColor = Theme.WindowMid;
+            // The right margin is smaller: the cards leave room for a scroll bar, and end in line with the Pengu card.
+            _list.Margin = new Padding(20, 0, 4, 0);
             _list.SizeChanged += (s, e) => ApplyRowWidths();
 
-            var footer = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0) };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _root.Controls.Add(BuildHeader(), 0, 0);
+            _root.Controls.Add(rule, 0, 1);
+            _root.Controls.Add(_banner, 0, 2);
+            _root.Controls.Add(_pengu, 0, 3);
+            _root.Controls.Add(_list, 0, 4);
+            _root.Controls.Add(BuildFooter(), 0, 5);
+            Controls.Add(_root);
+        }
+
+        private Control BuildHeader()
+        {
+            var header = new TableLayoutPanel
+            {
+                AutoSize = true,
+                ColumnCount = 2,
+                Dock = DockStyle.Fill,
+                BackColor = Color.Transparent,
+                Margin = new Padding(20, 14, 20, 0)
+            };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            using (var large = new Icon(AppIcon.Shared, 64, 64)) _iconImage = large.ToBitmap();
+            var icon = new PictureBox
+            {
+                Image = _iconImage,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Size = new Size(44, 44),
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 0, 12, 0),
+                Anchor = AnchorStyles.Left
+            };
+            var title = new Label
+            {
+                Name = "app-title",
+                Text = Strings.Get("title"),
+                AutoSize = true,
+                UseMnemonic = false,
+                Font = _titleFont,
+                ForeColor = Theme.Gold,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0)
+            };
+            var subtitle = new Label
+            {
+                Name = "app-subtitle",
+                Text = Strings.Get("subtitle"),
+                AutoSize = true,
+                UseMnemonic = false,
+                ForeColor = Theme.Muted,
+                BackColor = Color.Transparent,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(1, 0, 0, 0)
+            };
+            header.Controls.Add(icon, 0, 0);
+            header.SetRowSpan(icon, 2);
+            header.Controls.Add(title, 1, 0);
+            header.Controls.Add(subtitle, 1, 1);
+            return header;
+        }
+
+        private Control BuildFooter()
+        {
+            var footer = new FooterBar
+            {
+                AutoSize = true,
+                ColumnCount = 2,
+                RowCount = 2,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                Padding = new Padding(20, 10, 20, 10)
+            };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            // Update all and the switch share a line, and the switch moves under the button when the line is too narrow.
+            var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
             _updateAll.Name = "update-all";
             _updateAll.Text = Strings.Get("update.all");
-            _updateAll.AutoSize = true;
-            _updateAll.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            _updateAll.MinimumSize = new Size(90, 28);
-            _updateAll.Margin = new Padding(0);
+            _updateAll.Kind = ButtonKind.Primary;
+            _updateAll.MinimumSize = new Size(100, 30);
+            _updateAll.Margin = new Padding(0, 0, 20, 0);
             _updateAll.Enabled = false;
             _updateAll.Click += (s, e) => Fire(() => _controller.UpdateAllAsync());
-            var note = new Label
-            {
-                Name = "restart-note",
-                Text = Strings.Get("restart.note"),
-                AutoSize = true,
-                ForeColor = SystemColors.GrayText,
-                // Left and right: the text wraps inside the middle column instead of widening the footer.
-                Anchor = AnchorStyles.Left | AnchorStyles.Right,
-                Margin = new Padding(12, 0, 12, 0)
-            };
-            var log = new LinkLabel { Name = "open-log", Text = Strings.Get("open.log"), AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(0) };
-            log.LinkClicked += (s, e) => Relaunch.OpenFolder(Settings.DataDir());
-            footer.Controls.Add(_updateAll, 0, 0);
-            footer.Controls.Add(note, 1, 0);
-            footer.Controls.Add(log, 2, 0);
 
             _autoUpdate.Name = "auto-update";
             _autoUpdate.Text = Strings.Get("auto.update");
-            _autoUpdate.AutoSize = true;
-            _autoUpdate.Margin = new Padding(0, 8, 0, 0);
+            _autoUpdate.Margin = new Padding(0, 4, 0, 0);
             _autoUpdate.Checked = true;
             _autoUpdate.Enabled = false;
             _autoUpdate.CheckedChanged += (s, e) =>
@@ -152,20 +226,56 @@ namespace PluginManager.UI
                 bool on = _autoUpdate.Checked;
                 Fire(() => Task.Run(() => _controller.SetAutoUpdate(on)), needsLock: false);
             };
-            footer.RowCount = 2;
-            footer.Controls.Add(_autoUpdate, 0, 1);
-            footer.SetColumnSpan(_autoUpdate, 3);
+            actions.Controls.Add(_updateAll);
+            actions.Controls.Add(_autoUpdate);
 
-            _root.Controls.Add(_banner, 0, 0);
-            _root.Controls.Add(_pengu, 0, 1);
-            _root.Controls.Add(_list, 0, 2);
-            _root.Controls.Add(footer, 0, 3);
-            Controls.Add(_root);
+            var log = new LinkLabel { Name = "open-log", Text = Strings.Get("open.log"), AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(12, 0, 0, 0) };
+            Theme.StyleLink(log);
+            log.LinkClicked += (s, e) => Relaunch.OpenFolder(Settings.DataDir());
+
+            var note = new Label
+            {
+                Name = "restart-note",
+                Text = Strings.Get("restart.note"),
+                AutoSize = true,
+                ForeColor = Theme.Muted,
+                // Left and right: the text wraps at the footer width instead of widening it.
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0, 6, 0, 0)
+            };
+            footer.Controls.Add(actions, 0, 0);
+            footer.Controls.Add(log, 1, 0);
+            footer.Controls.Add(note, 0, 1);
+            footer.SetColumnSpan(note, 2);
+            return footer;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            DarkTitleBar.Apply(Handle);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            Theme.PaintWindow(e.Graphics, ClientRectangle, e.ClipRectangle);
+        }
+
+        // The gradient stretches with the window: everything that shows it through has to repaint.
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (IsHandleCreated) _root.Invalidate(true);
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && _bold != null) _bold.Dispose();
+            if (disposing)
+            {
+                if (_bold != null) _bold.Dispose();
+                if (_titleFont != null) _titleFont.Dispose();
+                if (_iconImage != null) _iconImage.Dispose();
+            }
             base.Dispose(disposing);
         }
 
@@ -173,36 +283,49 @@ namespace PluginManager.UI
 
         internal void Render(ViewState state)
         {
-            SuspendLayout();
-            RenderBanner(state);
-            _pengu.Render(state.Pengu);
-
-            _list.SuspendLayout();
-            ControlCleanup.ClearAndDispose(_list.Controls);
-            foreach (PluginRow row in state.CatalogRows) AddRow(row);
-            if (state.OtherRows.Count > 0)
+            // Nothing is drawn while the cards are rebuilt; one repaint at the end instead of a flicker per control.
+            bool frozen = IsHandleCreated && _root.Visible;
+            if (frozen) SendMessage(_root.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+            try
             {
-                _list.Controls.Add(new Label
-                {
-                    Name = "others-header",
-                    Text = Strings.Get("others"),
-                    AutoSize = true,
-                    Font = _bold,
-                    ForeColor = SystemColors.GrayText,
-                    Margin = Pad(0, 14, 0, 2)
-                });
-                foreach (PluginRow row in state.OtherRows) AddRow(row);
-            }
-            _list.ResumeLayout();
-            ApplyRowWidths();
+                SuspendLayout();
+                RenderBanner(state);
+                _pengu.Render(state.Pengu);
 
-            _updateAll.Enabled = PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)).Count > 0;
-            _rendering = true;
-            _autoUpdate.Checked = state.AutoUpdate;
-            _autoUpdate.Enabled = state.AutoUpdateAvailable;
-            _rendering = false;
-            ResumeLayout();
+                _list.SuspendLayout();
+                ControlCleanup.ClearAndDispose(_list.Controls);
+                if (state.CatalogRows.Count > 0)
+                    _list.Controls.Add(new SectionHeader { Name = "plugins-header", Text = Strings.Get("plugins") + "  " + state.CatalogRows.Count });
+                foreach (PluginRow row in state.CatalogRows) AddRow(row, false);
+                if (state.OtherRows.Count > 0)
+                {
+                    _list.Controls.Add(new SectionHeader { Name = "others-header", Text = Strings.Get("others") + "  " + state.OtherRows.Count });
+                    foreach (PluginRow row in state.OtherRows) AddRow(row, true);
+                }
+                _list.ResumeLayout();
+                ApplyRowWidths();
+
+                _updateAll.Enabled = PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)).Count > 0;
+                _rendering = true;
+                _autoUpdate.Checked = state.AutoUpdate;
+                _autoUpdate.Enabled = state.AutoUpdateAvailable;
+                _rendering = false;
+                ResumeLayout();
+            }
+            finally
+            {
+                if (frozen)
+                {
+                    SendMessage(_root.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+                    _root.Invalidate(true);
+                }
+            }
         }
+
+        private const int WM_SETREDRAW = 0x000B;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
         // A failed load still leaves a usable window: the install panel and a retry line, never a blank list.
         internal void RenderLoadFailure()
@@ -216,27 +339,27 @@ namespace PluginManager.UI
             ControlCleanup.ClearAndDispose(_banner.Controls);
             _banner.RowStyles.Clear();
             if (state.ManagerUpdate != null)
-                AddBanner(Strings.Format("self.update", state.ManagerUpdate.Version), "self-update", Strings.Get("self.update.button"),
-                    () => Fire(ApplySelfUpdateAsync));
+                AddBanner(Strings.Format("self.update", state.ManagerUpdate.Version), Theme.Gold, "self-update", Strings.Get("self.update.button"),
+                    ButtonKind.Primary, () => Fire(ApplySelfUpdateAsync));
             if (state.NewerCatalogSchema)
-                AddBanner(Strings.Get("catalog.newer"), null, null, null);
+                AddBanner(Strings.Get("catalog.newer"), Theme.Teal, null, null, ButtonKind.Plain, null);
             if (state.LoadFailed)
-                AddBanner(Strings.Get("load.failed"), "retry", Strings.Get("retry"), () => Fire(() => Task.FromResult(0)));
+                AddBanner(Strings.Get("load.failed"), Theme.Error, "retry", Strings.Get("retry"), ButtonKind.Plain, () => Fire(() => Task.FromResult(0)));
             else if (state.Offline)
-                AddBanner(Strings.Get("offline"), "retry", Strings.Get("retry"), () => Fire(() => Task.FromResult(0)));
+                AddBanner(Strings.Get("offline"), Theme.Teal, "retry", Strings.Get("retry"), ButtonKind.Plain, () => Fire(() => Task.FromResult(0)));
             _banner.Visible = _banner.Controls.Count > 0;
         }
 
-        private void AddBanner(string text, string buttonName, string buttonText, Action onClick)
+        private void AddBanner(string text, Color edge, string buttonName, string buttonText, ButtonKind kind, Action onClick)
         {
-            var line = new TableLayoutPanel
+            var line = new Card
             {
                 AutoSize = true,
                 ColumnCount = 2,
                 Dock = DockStyle.Fill,
-                BackColor = SystemColors.Info,
-                Padding = Pad(8, 6, 8, 6),
-                Margin = Pad(0, 0, 0, 4)
+                Edge = edge,
+                Padding = Pad(14, 8, 10, 8),
+                Margin = Pad(0, 0, 0, 6)
             };
             line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             line.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -246,19 +369,18 @@ namespace PluginManager.UI
                 Text = text,
                 AutoSize = true,
                 UseMnemonic = false,
-                ForeColor = SystemColors.InfoText,
+                ForeColor = Theme.Text,
                 Anchor = AnchorStyles.Left | AnchorStyles.Right,
                 Margin = new Padding(0)
             }, 0, 0);
             if (buttonName != null)
             {
-                var button = new Button
+                var button = new ThemedButton
                 {
                     Name = buttonName,
                     Text = buttonText,
-                    AutoSize = true,
-                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                    MinimumSize = PxSize(72, 28),
+                    Kind = kind,
+                    MinimumSize = PxSize(72, 30),
                     Margin = Pad(12, 0, 0, 0),
                     Anchor = AnchorStyles.Right
                 };
@@ -268,21 +390,24 @@ namespace PluginManager.UI
             _banner.Controls.Add(line);
         }
 
-        private void AddRow(PluginRow row)
+        private void AddRow(PluginRow row, bool dimmed)
         {
-            var view = new PluginRowView(row, _bold);
+            var view = new PluginRowView(row, _bold, dimmed);
             view.ActionRequested += (action, r) => Fire(() => RunRowActionAsync(action, r));
             _list.Controls.Add(view);
         }
 
-        // Rows are as wide as the list, leaving room for a scroll bar so a long list never gets a horizontal one.
+        // Cards always leave room for a scroll bar, so a long list never gets a horizontal one. Measured from the
+        // list's outer width: its client width shrinks when the vertical bar appears, which would resize the cards.
         private void ApplyRowWidths()
         {
-            int width = Math.Max(Px(200), _list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            int width = Math.Max(Px(200), _list.Width - SystemInformation.VerticalScrollBarWidth);
             foreach (Control c in _list.Controls)
             {
                 var view = c as PluginRowView;
                 if (view != null) view.ApplyWidth(width);
+                var header = c as SectionHeader;
+                if (header != null) header.ApplyWidth(width);
             }
         }
 
