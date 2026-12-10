@@ -24,6 +24,21 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void BackgroundAndOnceTakeNoValue()
+        {
+            Options o = Options.Parse(new[] { "--background", "--once" });
+            Assert.True(o.Background);
+            Assert.True(o.Once);
+            Assert.False(o.NoSelfInstall);
+            Assert.False(Options.Parse(new string[0]).Background);
+
+            Options withTestFlag = Options.Parse(new[] { "--background", "--pengu-dir", @"X:\p" });
+            Assert.True(withTestFlag.Background);
+            Assert.Equal(@"X:\p", withTestFlag.PenguDir);
+            Assert.True(withTestFlag.NoSelfInstall);
+        }
+
+        [Fact]
         public void TestFlagsImplyNoSelfInstall()
         {
             Assert.True(Options.Parse(new[] { "--pengu-dir", "a" }).NoSelfInstall);

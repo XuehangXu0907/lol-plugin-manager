@@ -7,9 +7,12 @@ namespace PluginManager.Tests.Fakes
     {
         public List<(string Link, string Target)> Created { get; } = new List<(string Link, string Target)>();
 
-        public void Create(string linkPath, string targetPath, string description)
+        public List<string> Arguments { get; } = new List<string>();
+
+        public void Create(string linkPath, string targetPath, string description, string arguments = "")
         {
             Created.Add((linkPath, targetPath));
+            Arguments.Add(arguments);
         }
     }
 }

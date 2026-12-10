@@ -22,11 +22,15 @@ namespace PluginManager.UI
         private readonly PenguPanel _pengu = new PenguPanel();
         private readonly FlowLayoutPanel _list = new FlowLayoutPanel();
         private readonly Button _updateAll = new Button();
+        private readonly CheckBox _autoUpdate = new CheckBox();
 
         private Font _bold;
         private ViewState _state;
         private bool _busy;
         private bool _closing;
+
+        // Set while Render changes the switch, so that change is not taken as a click.
+        private bool _rendering;
 
         // Set by an action: shown once the reload that follows it has finished.
         private Func<string> _afterReload;
@@ -60,7 +64,11 @@ namespace PluginManager.UI
             MinimumSize = SizeFromClientSize(PxSize(640, 440));
             FitToScreen(Screen.FromPoint(MousePosition).WorkingArea);
 
-            Shown += async (s, e) => await ReloadAsync();
+            Shown += async (s, e) =>
+            {
+                if (_controller != null) await Task.Run(() => _controller.EnsureAutoStart());
+                await ReloadAsync();
+            };
         }
 
         // A large scale on a small screen (1366x768 at 125%) must not open the window taller than the screen.
@@ -131,6 +139,22 @@ namespace PluginManager.UI
             footer.Controls.Add(note, 1, 0);
             footer.Controls.Add(log, 2, 0);
 
+            _autoUpdate.Name = "auto-update";
+            _autoUpdate.Text = Strings.Get("auto.update");
+            _autoUpdate.AutoSize = true;
+            _autoUpdate.Margin = new Padding(0, 8, 0, 0);
+            _autoUpdate.Checked = true;
+            _autoUpdate.Enabled = false;
+            _autoUpdate.CheckedChanged += (s, e) =>
+            {
+                if (_rendering) return;
+                bool on = _autoUpdate.Checked;
+                Fire(() => Task.Run(() => _controller.SetAutoUpdate(on)), needsLock: false);
+            };
+            footer.RowCount = 2;
+            footer.Controls.Add(_autoUpdate, 0, 1);
+            footer.SetColumnSpan(_autoUpdate, 3);
+
             _root.Controls.Add(_banner, 0, 0);
             _root.Controls.Add(_pengu, 0, 1);
             _root.Controls.Add(_list, 0, 2);
@@ -172,6 +196,10 @@ namespace PluginManager.UI
             ApplyRowWidths();
 
             _updateAll.Enabled = PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)).Count > 0;
+            _rendering = true;
+            _autoUpdate.Checked = state.AutoUpdate;
+            _autoUpdate.Enabled = state.AutoUpdateAvailable;
+            _rendering = false;
             ResumeLayout();
         }
 
@@ -259,14 +287,22 @@ namespace PluginManager.UI
 
         // ---- Running actions: one at a time, never overlapping ----
 
-        private async void Fire(Func<Task> work)
+        private async void Fire(Func<Task> work, bool needsLock = true)
         {
-            await RunAsync(work);
+            await RunAsync(work, needsLock);
         }
 
-        private async Task RunAsync(Func<Task> work)
+        private async Task RunAsync(Func<Task> work, bool needsLock = true)
         {
             if (_busy || _closing) return;
+            // Plugin files change in one process at a time: the background mode holds this lock while it updates.
+            // Taken and released here on the UI thread (a mutex belongs to its thread; await resumes on this one).
+            InstallLock installLock = needsLock ? InstallLock.TryTake() : null;
+            if (needsLock && installLock == null)
+            {
+                ShowMessage(Strings.Get("busy.background"), MessageBoxIcon.Information);
+                return;
+            }
             SetBusy(true);
             Exception error = null;
             try
@@ -277,6 +313,10 @@ namespace PluginManager.UI
             {
                 error = ex;
                 Log.Error("Action failed.", ex);
+            }
+            finally
+            {
+                if (installLock != null) installLock.Dispose();
             }
             if (_closing || IsDisposed) return;
             if (error != null) ShowError(error);
@@ -415,6 +455,7 @@ namespace PluginManager.UI
         private async Task ApplySelfUpdateAsync()
         {
             await _controller.ApplyManagerUpdateAsync();
+            await Task.Run(() => _controller.RestartBackground());
             Relaunch.Start(Application.ExecutablePath, _options.RawArgs);
             _closing = true;
             Close();

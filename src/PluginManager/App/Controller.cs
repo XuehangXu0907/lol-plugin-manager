@@ -69,6 +69,8 @@ namespace PluginManager.App
             state.CatalogRows = PluginListModel.CatalogRows(load.Catalog, installed, latest, penguFound);
             state.OtherRows = PluginListModel.OtherRows(load.Catalog, installed, penguFound);
             Log.Info("Rows: " + state.CatalogRows.Count + " catalog, " + state.OtherRows.Count + " other; offline = " + state.Offline);
+            state.AutoUpdate = settings.AutoUpdateOn;
+            state.AutoUpdateAvailable = _services.AutoStart != null;
 
             _state = state;
             return state;
@@ -304,6 +306,60 @@ namespace PluginManager.App
                 Log.Error("Pengu Loader could not be run.", ex);
                 return ProcessFailure;
             }
+        }
+
+        /// <summary>When the window opens: the first run of a version with automatic updates turns them on; then the
+        /// Startup shortcut and the background process follow the setting. Never throws.</summary>
+        public void EnsureAutoStart()
+        {
+            if (_services.AutoStart == null) return;
+            try
+            {
+                Settings settings = Settings.Load(_services.SettingsPath);
+                if (settings.AutoUpdate == null)
+                {
+                    settings.AutoUpdate = true;
+                    settings.Save(_services.SettingsPath);
+                    Log.Info("Automatic updates turned on (first run).");
+                }
+                ApplyAutoStart(settings.AutoUpdateOn);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not set up automatic updates.", ex);
+            }
+        }
+
+        /// <summary>The window's switch: saves the setting, then adds or removes the Startup shortcut.</summary>
+        public void SetAutoUpdate(bool on)
+        {
+            Settings settings = Settings.Load(_services.SettingsPath);
+            settings.AutoUpdate = on;
+            settings.Save(_services.SettingsPath);
+            Log.Info("Automatic updates " + (on ? "on" : "off") + ".");
+            if (_services.AutoStart != null) ApplyAutoStart(on);
+        }
+
+        /// <summary>After a self-update, so the background process runs the new exe. Never throws.</summary>
+        public void RestartBackground()
+        {
+            if (_services.AutoStart == null) return;
+            try
+            {
+                if (!Settings.Load(_services.SettingsPath).AutoUpdateOn) return;
+                _services.AutoStart.Restart();
+                Log.Info("Background process restarted.");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not restart the background process.", ex);
+            }
+        }
+
+        private void ApplyAutoStart(bool on)
+        {
+            if (on) _services.AutoStart.Enable();
+            else _services.AutoStart.Disable();
         }
 
         public bool SetPenguDir(string dir)

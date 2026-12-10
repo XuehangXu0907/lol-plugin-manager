@@ -276,6 +276,96 @@ namespace PluginManager.Tests.App
             }
         }
 
+        private static FakeBackgroundProcess WithAutoStart(Env e)
+        {
+            var process = new FakeBackgroundProcess();
+            e.Services.AutoStart = new AutoStart(new FakeShortcuts(), e.Dir.Sub("Startup"), e.Services.SelfExePath, process);
+            return process;
+        }
+
+        [Fact]
+        public void EnsureAutoStart_FirstRun_SavesOnAndEnables()
+        {
+            using (var e = new Env())
+            {
+                FakeBackgroundProcess process = WithAutoStart(e);
+                e.Controller().EnsureAutoStart();
+                Assert.True(Settings.Load(e.Services.SettingsPath).AutoUpdate);
+                Assert.Equal(new[] { "start" }, process.Calls);
+            }
+        }
+
+        [Fact]
+        public void EnsureAutoStart_TurnedOff_Disables()
+        {
+            using (var e = new Env())
+            {
+                FakeBackgroundProcess process = WithAutoStart(e);
+                new Settings { AutoUpdate = false }.Save(e.Services.SettingsPath);
+                e.Controller().EnsureAutoStart();
+                Assert.Equal(new[] { "stop" }, process.Calls);
+                Assert.False(Settings.Load(e.Services.SettingsPath).AutoUpdate);
+            }
+        }
+
+        [Fact]
+        public void EnsureAutoStart_WithoutAutoStartService_DoesNothing()
+        {
+            using (var e = new Env())
+            {
+                e.Controller().EnsureAutoStart();
+                Assert.False(File.Exists(e.Services.SettingsPath));
+            }
+        }
+
+        [Fact]
+        public void SetAutoUpdate_SavesAndSwitches()
+        {
+            using (var e = new Env())
+            {
+                FakeBackgroundProcess process = WithAutoStart(e);
+                Controller c = e.Controller();
+                c.SetAutoUpdate(false);
+                Assert.False(Settings.Load(e.Services.SettingsPath).AutoUpdate);
+                c.SetAutoUpdate(true);
+                Assert.True(Settings.Load(e.Services.SettingsPath).AutoUpdate);
+                Assert.Equal(new[] { "stop", "start" }, process.Calls);
+            }
+        }
+
+        [Fact]
+        public void RestartBackground_OnlyWhenAutomaticUpdatesAreOn()
+        {
+            using (var e = new Env())
+            {
+                FakeBackgroundProcess process = WithAutoStart(e);
+                new Settings { AutoUpdate = false }.Save(e.Services.SettingsPath);
+                e.Controller().RestartBackground();
+                Assert.Empty(process.Calls);
+
+                new Settings { AutoUpdate = true }.Save(e.Services.SettingsPath);
+                e.Controller().RestartBackground();
+                Assert.Equal(new[] { "stop", "start" }, process.Calls);
+            }
+        }
+
+        [Fact]
+        public async Task LoadAsync_ReportsTheAutomaticUpdateSwitch()
+        {
+            using (var e = new Env())
+            {
+                ViewState plain = await e.Controller().LoadAsync();
+                Assert.True(plain.AutoUpdate);
+                Assert.False(plain.AutoUpdateAvailable);
+
+                WithAutoStart(e);
+                new Settings { AutoUpdate = false }.Save(e.Services.SettingsPath);
+                ViewState off = await e.Controller().LoadAsync();
+                Assert.False(off.AutoUpdate);
+                Assert.True(off.AutoUpdateAvailable);
+            }
+        }
+
         [Fact]
         public async Task UpdateInBackground_UpdatesOutdatedPlugin()
         {

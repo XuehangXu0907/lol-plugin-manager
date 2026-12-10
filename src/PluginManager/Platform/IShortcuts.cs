@@ -5,12 +5,12 @@ namespace PluginManager.Platform
 {
     public interface IShortcuts
     {
-        void Create(string linkPath, string targetPath, string description);
+        void Create(string linkPath, string targetPath, string description, string arguments = "");
     }
 
     public sealed class WindowsShortcuts : IShortcuts
     {
-        public void Create(string linkPath, string targetPath, string description)
+        public void Create(string linkPath, string targetPath, string description, string arguments = "")
         {
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             dynamic shell = Activator.CreateInstance(shellType);
@@ -20,6 +20,7 @@ namespace PluginManager.Platform
                 try
                 {
                     link.TargetPath = targetPath;
+                    link.Arguments = arguments ?? string.Empty;
                     link.WorkingDirectory = System.IO.Path.GetDirectoryName(targetPath);
                     link.Description = description;
                     link.IconLocation = targetPath + ",0";

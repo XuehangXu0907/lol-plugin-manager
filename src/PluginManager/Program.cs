@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 using PluginManager.App;
 using PluginManager.Core;
@@ -20,6 +21,8 @@ namespace PluginManager
             Options options = Options.Parse(args);
             if (options.ElevatedSetupPath != null)
                 return ElevatedHelper.Run(options, Settings.DataDir(), new WindowsProcesses(), new WindowsRegistry(), new AdminOnlyStaging());
+
+            if (options.Background) return BackgroundMain(options);
 
             string dataDir = Settings.DataDir();
             Log.Init(dataDir);
@@ -70,6 +73,82 @@ namespace PluginManager
             {
                 Log.Error("Could not start the installed copy; continuing from " + self, ex);
                 return false;
+            }
+        }
+
+        // Windowless: no self-install, no dialogs, its own log file. Exits when the window asks it to stop or
+        // automatic updates are turned off; --once runs one check and exits (tests).
+        private static int BackgroundMain(Options options)
+        {
+            Log.Init(Settings.DataDir(), "background.log");
+            Log.Info("LoL Plugin Manager " + AppInfo.Version + " background mode starting" + (options.Once ? " (once)." : "."));
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Error("Background: unhandled exception.", e.ExceptionObject as Exception);
+            try
+            {
+                var controller = new Controller(AppServices.Real(options), options);
+                Func<bool> check = () => RunCheck(controller);
+                if (options.Once) return new BackgroundRunner(() => DateTime.UtcNow, t => true, () => true, check).Run(once: true);
+
+                using (var instance = new Mutex(false, BackgroundRunner.InstanceName))
+                {
+                    // After a self-update the old process may still be finishing a check: wait for it.
+                    if (!TakeMutex(instance, TimeSpan.FromSeconds(60)))
+                    {
+                        Log.Info("Background: another background process is running; exiting.");
+                        return 0;
+                    }
+                    try
+                    {
+                        using (var stop = new EventWaitHandle(false, EventResetMode.AutoReset, BackgroundRunner.StopEventName))
+                        {
+                            return new BackgroundRunner(() => DateTime.UtcNow, t => stop.WaitOne(t),
+                                () => Settings.Load(Settings.DefaultPath()).AutoUpdateOn, check).Run(once: false);
+                        }
+                    }
+                    finally
+                    {
+                        instance.ReleaseMutex();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Background mode failed.", ex);
+                return 1;
+            }
+        }
+
+        private static bool TakeMutex(Mutex mutex, TimeSpan wait)
+        {
+            try
+            {
+                return mutex.WaitOne(wait);
+            }
+            catch (AbandonedMutexException)
+            {
+                return true;
+            }
+        }
+
+        // Runs on the background mode's only thread, so the install lock is released by the thread that took it.
+        private static bool RunCheck(Controller controller)
+        {
+            using (InstallLock installLock = InstallLock.TryTake())
+            {
+                if (installLock == null)
+                {
+                    Log.Info("Background: the window is changing plugins; trying again in a minute.");
+                    return false;
+                }
+                try
+                {
+                    controller.UpdateInBackgroundAsync().GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Background check failed.", ex);
+                }
+                return true;
             }
         }
 

@@ -15,6 +15,12 @@ namespace PluginManager.App
         public string ResultPath { get; set; }
         public bool NoSelfInstall { get; set; }
 
+        /// <summary>--background: no window; check for plugin updates now and then (started from the Startup shortcut).</summary>
+        public bool Background { get; set; }
+
+        /// <summary>--once (with --background): one check right away, then exit. For tests.</summary>
+        public bool Once { get; set; }
+
         /// <summary>--pengu-dir was present, with or without a value: the locator must not be used.</summary>
         public bool PenguDirGiven
         {
@@ -35,6 +41,16 @@ namespace PluginManager.App
                 if (Is(flag, "--no-self-install"))
                 {
                     options.NoSelfInstall = true;
+                    continue;
+                }
+                if (Is(flag, "--background"))
+                {
+                    options.Background = true;
+                    continue;
+                }
+                if (Is(flag, "--once"))
+                {
+                    options.Once = true;
                     continue;
                 }
                 bool takesValue = Is(flag, "--pengu-dir") || Is(flag, "--catalog") || Is(flag, "--release-dir")

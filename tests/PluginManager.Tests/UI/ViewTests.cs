@@ -248,7 +248,7 @@ namespace PluginManager.Tests.UI
                         form.Render(state);
                         form.PerformLayout();
                         Control root = form.Controls[0];
-                        List<Control> clickable = All(root).Where(c => c is Button || c is LinkLabel).ToList();
+                        List<Control> clickable = All(root).Where(c => c is Button || c is LinkLabel || c is CheckBox).ToList();
                         Assert.NotEmpty(clickable);
                         foreach (Control c in clickable)
                         {
@@ -265,6 +265,29 @@ namespace PluginManager.Tests.UI
             finally
             {
                 Strings.UseLanguage("en");
+            }
+        }
+
+        [Fact]
+        public void AutoUpdateCheckboxFollowsTheState()
+        {
+            Strings.UseLanguage("en");
+            using (var form = new MainForm(null, new Options()))
+            {
+                ViewState state = StateWithRows();
+                state.AutoUpdate = false;
+                state.AutoUpdateAvailable = true;
+                form.Render(state);
+                CheckBox box = All(form).OfType<CheckBox>().Single(c => c.Name == "auto-update");
+                Assert.Equal(Strings.Get("auto.update"), box.Text);
+                Assert.False(box.Checked);
+                Assert.True(box.Enabled);
+
+                state.AutoUpdate = true;
+                state.AutoUpdateAvailable = false;
+                form.Render(state);
+                Assert.True(box.Checked);
+                Assert.False(box.Enabled);
             }
         }
 

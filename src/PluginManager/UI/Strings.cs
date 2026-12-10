@@ -48,6 +48,8 @@ namespace PluginManager.UI
             { "self.update", new[] { "插件管家有新版本 {0}", "LoL Plugin Manager {0} is available" } },
             { "self.update.button", new[] { "更新", "Update" } },
             { "open.log", new[] { "打开日志文件夹", "Open log folder" } },
+            { "auto.update", new[] { "开机后自动更新插件", "Update plugins automatically after sign-in" } },
+            { "busy.background", new[] { "后台正在更新插件，请过几秒再试。", "Plugins are being updated in the background. Try again in a few seconds." } },
             { "error.busy", new[] { "文件正在被使用。请关闭英雄联盟客户端后再试。", "A file is in use. Close the League client and try again." } },
             { "error.admin", new[] { "没有权限写入 {0}。", "No permission to write to {0}." } },
             { "error.admin.button", new[] { "以管理员身份重新打开", "Reopen as administrator" } },

@@ -24,6 +24,9 @@ namespace PluginManager.App
         public string WorkDir { get; set; }
         public string SettingsPath { get; set; }
 
+        /// <summary>Startup shortcut and background process; null in tests and under test flags.</summary>
+        public AutoStart AutoStart { get; set; }
+
         public static AppServices Real(Options options)
         {
             var http = new HttpClientHttp();
@@ -39,7 +42,8 @@ namespace PluginManager.App
                 UsualPenguDirs = PenguLocator.DefaultUsualDirs(),
                 SelfExePath = Assembly.GetExecutingAssembly().Location,
                 WorkDir = Path.Combine(Path.GetTempPath(), "lol-plugin-manager"),
-                SettingsPath = Settings.DefaultPath()
+                SettingsPath = Settings.DefaultPath(),
+                AutoStart = options.NoSelfInstall ? null : AutoStart.ForThisUser()
             };
         }
     }

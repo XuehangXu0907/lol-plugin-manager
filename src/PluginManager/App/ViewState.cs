@@ -21,6 +21,12 @@ namespace PluginManager.App
         public bool NewerCatalogSchema { get; set; }
         public string PluginsDir { get; set; }
 
+        /// <summary>The "update plugins automatically" switch (settings autoUpdate; missing counts as on).</summary>
+        public bool AutoUpdate { get; set; } = true;
+
+        /// <summary>False under test flags: the switch is shown but cannot be changed.</summary>
+        public bool AutoUpdateAvailable { get; set; }
+
         /// <summary>Loading failed: the window shows the install panel and a retry line instead of a blank list.</summary>
         public bool LoadFailed { get; set; }
     }
