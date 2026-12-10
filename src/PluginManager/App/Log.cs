@@ -12,14 +12,15 @@ namespace PluginManager.App
 
         public static string FilePath { get; private set; }
 
-        public static void Init(string dir)
+        /// <summary>The window logs to log.txt; the background mode to its own file, so two processes never share one.</summary>
+        public static void Init(string dir, string fileName = "log.txt")
         {
             try
             {
                 lock (Gate)
                 {
                     Directory.CreateDirectory(dir);
-                    FilePath = Path.Combine(dir, "log.txt");
+                    FilePath = Path.Combine(dir, fileName);
                     Trim(FilePath);
                 }
             }

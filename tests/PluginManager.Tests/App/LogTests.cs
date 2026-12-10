@@ -29,6 +29,18 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void LogInitWithFileName_WritesThatFile()
+        {
+            using (var dir = new TempDir())
+            {
+                Log.Init(dir.Path, "background.log");
+                Log.Info("from the background");
+                Assert.Contains("from the background", File.ReadAllText(Path.Combine(dir.Path, "background.log")));
+                Assert.False(File.Exists(Path.Combine(dir.Path, "log.txt")));
+            }
+        }
+
+        [Fact]
         public void LogWritesLinesWithLevelAndException()
         {
             using (var dir = new TempDir())

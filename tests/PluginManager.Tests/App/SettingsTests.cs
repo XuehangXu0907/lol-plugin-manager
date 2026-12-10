@@ -21,5 +21,33 @@ namespace PluginManager.Tests.App
                 Assert.Null(Settings.Load(path).PenguDir);
             }
         }
+
+        [Fact]
+        public void AutoUpdate_MissingKey_IsNullAndCountsAsOn()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = Path.Combine(dir.Path, "settings.json");
+                File.WriteAllText(path, "{\"penguDir\":\"D:\\\\Pengu Loader\"}");
+                Settings s = Settings.Load(path);
+                Assert.Equal(@"D:\Pengu Loader", s.PenguDir);
+                Assert.Null(s.AutoUpdate);
+                Assert.True(s.AutoUpdateOn);
+            }
+        }
+
+        [Fact]
+        public void AutoUpdate_FalseRoundTripsAndCountsAsOff()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = Path.Combine(dir.Path, "settings.json");
+                new Settings { AutoUpdate = false }.Save(path);
+                Settings s = Settings.Load(path);
+                Assert.False(s.AutoUpdate);
+                Assert.False(s.AutoUpdateOn);
+                Assert.Contains("\"autoUpdate\":false", File.ReadAllText(path));
+            }
+        }
     }
 }

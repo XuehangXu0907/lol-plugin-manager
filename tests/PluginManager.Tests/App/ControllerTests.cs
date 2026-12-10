@@ -277,6 +277,84 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public async Task UpdateInBackground_UpdatesOutdatedPlugin()
+        {
+            using (var e = new Env())
+            {
+                e.InstalledRoomShuffle("1.3.0");
+                e.Release("1.4.0");
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+
+                Assert.Equal(new[] { "lobby-buddy" }, report.Updated);
+                Assert.Empty(report.Failed);
+                Assert.False(report.PenguMissing);
+                Assert.Contains("1.4.0", File.ReadAllText(Path.Combine(e.PluginsDir, "lobby-buddy", "index.js")));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackground_SkipsLinkedPlugin()
+        {
+            using (var e = new Env())
+            {
+                string dev = e.Dir.Sub("dev-lobby-buddy");
+                File.WriteAllText(Path.Combine(dev, "index.js"), "export const VERSION = '1.3.0'");
+                Directory.CreateDirectory(e.PluginsDir);
+                TempDir.MakeJunction(Path.Combine(e.PluginsDir, "lobby-buddy"), dev);
+                e.Release("1.4.0");
+
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+
+                Assert.Empty(report.Updated);
+                Assert.Empty(report.Failed);
+                Assert.Contains("1.3.0", File.ReadAllText(Path.Combine(dev, "index.js")));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackground_BusyPluginFails_OthersStillUpdate()
+        {
+            using (var e = new Env())
+            {
+                string catalog = Path.Combine(e.Dir.Path, "catalog.json");
+                File.WriteAllText(catalog, "{\"schema\":1,"
+                    + "\"pengu\":{\"version\":\"1.1.6\",\"setupUrl\":\"https://x/setup.exe\",\"sha256\":\"" + new string('a', 64) + "\"},"
+                    + "\"plugins\":["
+                    + "{\"id\":\"lobby-buddy\",\"name\":{\"en\":\"Lobby Buddy\"},\"repo\":\"x/lobby-buddy\",\"asset\":\"lobby-buddy-v*.zip\",\"folder\":\"lobby-buddy\"},"
+                    + "{\"id\":\"other\",\"name\":{\"en\":\"Other\"},\"repo\":\"x/other\",\"asset\":\"other-v*.zip\",\"folder\":\"other\"}]}");
+                e.Options.CatalogPath = catalog;
+                foreach (string folder in new[] { "lobby-buddy", "other" })
+                {
+                    Directory.CreateDirectory(Path.Combine(e.PluginsDir, folder));
+                    File.WriteAllText(Path.Combine(e.PluginsDir, folder, "index.js"), "export const VERSION = '1.0.0'");
+                }
+                e.Release("1.4.0");
+                ZipFixture.MakePluginZip(e.ReleaseDir, "other-v2.0.0.zip", "other", "2.0.0");
+
+                BackgroundReport report;
+                using (new FileStream(Path.Combine(e.PluginsDir, "lobby-buddy", "index.js"), FileMode.Open, FileAccess.Read, FileShare.None))
+                    report = await e.Controller().UpdateInBackgroundAsync();
+
+                Assert.Equal(new[] { "lobby-buddy" }, report.Failed);
+                Assert.Equal(new[] { "other" }, report.Updated);
+                Assert.Contains("2.0.0", File.ReadAllText(Path.Combine(e.PluginsDir, "other", "index.js")));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackground_NoPengu_InstallsNothing()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                e.Release("1.4.0");
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+                Assert.True(report.PenguMissing);
+                Assert.Empty(report.Updated);
+                Assert.Empty(report.Failed);
+            }
+        }
+
+        [Fact]
         public async Task Install_BadZip_PassesThroughAndRemovesDownload()
         {
             using (var e = new Env())

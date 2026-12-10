@@ -196,6 +196,37 @@ namespace PluginManager.App
                 await InstallOrUpdateAsync(row).ConfigureAwait(false);
         }
 
+        /// <summary>The background mode's check: load like the window, then update every row "Update all" would
+        /// (linked developer folders are never updatable). One failing plugin is logged; the others still update.</summary>
+        public async Task<BackgroundReport> UpdateInBackgroundAsync()
+        {
+            var report = new BackgroundReport();
+            ViewState state = await LoadAsync().ConfigureAwait(false);
+            if (state.PluginsDir == null)
+            {
+                report.PenguMissing = true;
+                Log.Info("Background: Pengu Loader not found; nothing to update.");
+                return report;
+            }
+
+            foreach (PluginRow row in PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)))
+            {
+                try
+                {
+                    await InstallOrUpdateAsync(row).ConfigureAwait(false);
+                    report.Updated.Add(row.Key);
+                }
+                catch (Exception ex)
+                {
+                    // InstallOrUpdateAsync has logged the details; the next check tries again.
+                    Log.Error("Background: update of " + row.Key + " failed; retrying at the next check.", ex);
+                    report.Failed.Add(row.Key);
+                }
+            }
+            Log.Info("Background check done: updated " + report.Updated.Count + ", failed " + report.Failed.Count + ".");
+            return report;
+        }
+
         public void SetEnabled(PluginRow row, bool enabled)
         {
             Log.Info((enabled ? "Enable " : "Disable ") + row.Key);

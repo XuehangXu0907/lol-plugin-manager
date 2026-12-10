@@ -11,6 +11,15 @@ namespace PluginManager.App
         [DataMember(Name = "penguDir")]
         public string PenguDir { get; set; }
 
+        /// <summary>Background plugin updates after sign-in. Null (never set) counts as on.</summary>
+        [DataMember(Name = "autoUpdate")]
+        public bool? AutoUpdate { get; set; }
+
+        public bool AutoUpdateOn
+        {
+            get { return AutoUpdate != false; }
+        }
+
         public static string DataDir()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.DataFolderName);
