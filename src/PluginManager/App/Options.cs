@@ -21,6 +21,9 @@ namespace PluginManager.App
         /// <summary>--once (with --background): one check right away, then exit. For tests.</summary>
         public bool Once { get; set; }
 
+        /// <summary>--guide: show the first-run guide whatever the setup and the saved setting. Does not disable self-install.</summary>
+        public bool ForceGuide { get; set; }
+
         /// <summary>--pengu-dir was present, with or without a value: the locator must not be used.</summary>
         public bool PenguDirGiven
         {
@@ -51,6 +54,11 @@ namespace PluginManager.App
                 if (Is(flag, "--once"))
                 {
                     options.Once = true;
+                    continue;
+                }
+                if (Is(flag, "--guide"))
+                {
+                    options.ForceGuide = true;
                     continue;
                 }
                 bool takesValue = Is(flag, "--pengu-dir") || Is(flag, "--catalog") || Is(flag, "--release-dir")

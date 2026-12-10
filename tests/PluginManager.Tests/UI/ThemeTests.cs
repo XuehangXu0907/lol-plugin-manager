@@ -65,6 +65,10 @@ namespace PluginManager.Tests.UI
                     Assert.True(toggle.PreferredSize.Height >= line, "switch " + toggle.PreferredSize.Height + " vs line " + line);
                 using (var pill = new Pill { Text = "New 1.4.0", Font = large })
                     Assert.True(pill.PreferredSize.Height >= line, "pill " + pill.PreferredSize.Height + " vs line " + line);
+                using (var chip = new StepChip { Text = "Pengu Loader", Number = 2, Font = large })
+                    Assert.True(chip.PreferredSize.Height >= line, "step " + chip.PreferredSize.Height + " vs line " + line);
+                using (var check = new ThemedCheckBox { Text = "Lobby Buddy", Font = large })
+                    Assert.True(check.PreferredSize.Height >= line, "check box " + check.PreferredSize.Height + " vs line " + line);
                 using (var header = new SectionHeader { Text = "Plugins  1", Font = large })
                 {
                     header.ApplyWidth(400);

@@ -318,6 +318,22 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void MarkGuideDoneSavesTheSetting()
+        {
+            using (var e = new Env())
+            {
+                new Settings { AutoUpdate = false }.Save(e.Services.SettingsPath);
+                Controller controller = e.Controller();
+                Assert.Null(controller.GuideDone());
+                controller.MarkGuideDone();
+                Assert.True(controller.GuideDone());
+                Settings saved = Settings.Load(e.Services.SettingsPath);
+                Assert.True(saved.GuideDone);
+                Assert.False(saved.AutoUpdate);
+            }
+        }
+
+        [Fact]
         public void EnsureAutoStart_TurnedOff_Disables()
         {
             using (var e = new Env())

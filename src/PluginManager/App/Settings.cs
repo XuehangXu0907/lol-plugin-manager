@@ -20,6 +20,10 @@ namespace PluginManager.App
             get { return AutoUpdate != false; }
         }
 
+        /// <summary>The first-run guide was skipped or finished, or setup was already complete. Null: never decided.</summary>
+        [DataMember(Name = "guideDone", EmitDefaultValue = false)]
+        public bool? GuideDone { get; set; }
+
         public static string DataDir()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.DataFolderName);

@@ -16,7 +16,7 @@ namespace PluginManager.Tests.UI
     {
         public ViewTests() { Strings.UseLanguage("en"); }
 
-        private static List<Control> All(Control root)
+        internal static List<Control> All(Control root)
         {
             var list = new List<Control>();
             foreach (Control c in root.Controls)
@@ -215,14 +215,14 @@ namespace PluginManager.Tests.UI
         }
 
         // The control's bounds in ancestor's client coordinates.
-        private static System.Drawing.Rectangle BoundsIn(Control ancestor, Control c)
+        internal static System.Drawing.Rectangle BoundsIn(Control ancestor, Control c)
         {
             System.Drawing.Rectangle r = c.Bounds;
             for (Control p = c.Parent; p != ancestor; p = p.Parent) r.Offset(p.Left, p.Top);
             return r;
         }
 
-        private static bool InScrollingList(Control ancestor, Control c)
+        internal static bool InScrollingList(Control ancestor, Control c)
         {
             for (Control p = c.Parent; p != null && p != ancestor; p = p.Parent)
                 if (p is FlowLayoutPanel && ((FlowLayoutPanel)p).AutoScroll) return true;

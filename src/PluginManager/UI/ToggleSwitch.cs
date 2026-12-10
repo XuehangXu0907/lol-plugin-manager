@@ -23,14 +23,14 @@ namespace PluginManager.UI
         {
             get
             {
-                int height = Math.Max(14, (int)Math.Round(Font.Height * 0.85));
+                int height = Math.Max(14, (int)Math.Round(FontHeight * 0.85));
                 return new Size(height * 2 - 2, height);
             }
         }
 
         private int Gap
         {
-            get { return Math.Max(6, Font.Height / 2); }
+            get { return Math.Max(6, FontHeight / 2); }
         }
 
         public override Size GetPreferredSize(Size proposedSize)

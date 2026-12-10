@@ -337,6 +337,28 @@ namespace PluginManager.App
             }
         }
 
+        /// <summary>The saved guideDone setting; null when it was never saved.</summary>
+        public bool? GuideDone()
+        {
+            return Settings.Load(_services.SettingsPath).GuideDone;
+        }
+
+        /// <summary>The guide was skipped or finished (or setup was complete): it does not show again. Never throws on IO.</summary>
+        public void MarkGuideDone()
+        {
+            try
+            {
+                Settings settings = Settings.Load(_services.SettingsPath);
+                settings.GuideDone = true;
+                settings.Save(_services.SettingsPath);
+                Log.Info("First-run guide done.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Log.Error("Could not save settings.", ex);
+            }
+        }
+
         /// <summary>The window's switch: saves the setting, then adds or removes the Startup shortcut.</summary>
         public void SetAutoUpdate(bool on)
         {

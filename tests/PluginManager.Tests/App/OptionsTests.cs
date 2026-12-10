@@ -31,6 +31,15 @@ namespace PluginManager.Tests.App
             Assert.True(o.Once);
             Assert.False(o.NoSelfInstall);
             Assert.False(Options.Parse(new string[0]).Background);
+        }
+
+        [Fact]
+        public void GuideFlagForcesTheGuide()
+        {
+            Options o = Options.Parse(new[] { "--guide" });
+            Assert.True(o.ForceGuide);
+            Assert.False(o.NoSelfInstall);
+            Assert.False(Options.Parse(new string[0]).ForceGuide);
 
             Options withTestFlag = Options.Parse(new[] { "--background", "--pengu-dir", @"X:\p" });
             Assert.True(withTestFlag.Background);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
@@ -25,6 +26,13 @@ namespace PluginManager.UI
         private readonly ThemedButton _updateAll = new ThemedButton();
         private readonly ToggleSwitch _autoUpdate = new ToggleSwitch();
 
+        private Control _footer;
+        private GuidePanel _guide;
+        private GuideStep _guideStep;
+        private bool _guideDecided;
+        private ClientLoadState _clientState = ClientLoadState.NotRunning;
+        // Plugin key → error text of the guide's last install attempt.
+        private readonly Dictionary<string, string> _guideErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private Font _bold;
         private Font _titleFont;
         private Image _iconImage;
@@ -122,6 +130,7 @@ namespace PluginManager.UI
             _pengu.ToggleRequested += () => Fire(TogglePenguAsync);
             _pengu.FolderChosen += path => Fire(() => ChoosePenguFolderAsync(path));
 
+            _list.Name = "plugin-list";
             _list.Dock = DockStyle.Fill;
             _list.FlowDirection = FlowDirection.TopDown;
             _list.WrapContents = false;
@@ -136,7 +145,8 @@ namespace PluginManager.UI
             _root.Controls.Add(_banner, 0, 2);
             _root.Controls.Add(_pengu, 0, 3);
             _root.Controls.Add(_list, 0, 4);
-            _root.Controls.Add(BuildFooter(), 0, 5);
+            _footer = BuildFooter();
+            _root.Controls.Add(_footer, 0, 5);
             Controls.Add(_root);
         }
 
@@ -283,6 +293,7 @@ namespace PluginManager.UI
 
         internal void Render(ViewState state)
         {
+            _state = state;
             // Nothing is drawn while the cards are rebuilt; one repaint at the end instead of a flicker per control.
             bool frozen = IsHandleCreated && _root.Visible;
             if (frozen) SendMessage(_root.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
@@ -290,6 +301,13 @@ namespace PluginManager.UI
             {
                 SuspendLayout();
                 RenderBanner(state);
+                // The guide replaces the main content: the list is rebuilt when the guide ends.
+                if (_guide != null)
+                {
+                    RenderGuide();
+                    ResumeLayout();
+                    return;
+                }
                 _pengu.Render(state.Pengu);
 
                 _list.SuspendLayout();
@@ -457,6 +475,7 @@ namespace PluginManager.UI
             {
                 _state = await _controller.LoadAsync();
                 Render(_state);
+                DecideGuide();
             }
             catch (Exception ex)
             {
@@ -480,6 +499,118 @@ namespace PluginManager.UI
             _busy = busy;
             _root.Enabled = !busy;
             UseWaitCursor = busy;
+            if (_guide != null) _guide.SetWorking(busy);
+        }
+
+        // ---- First-run guide ----
+
+        // Once, after the first load that worked: the guide shows while setup is incomplete and it was never skipped
+        // or finished. Under test flags guideDone is neither read nor written (only --guide shows it there).
+        private void DecideGuide()
+        {
+            if (_guideDecided || _state == null || _state.LoadFailed) return;
+            _guideDecided = true;
+            bool? done = _options.ForceGuide || _options.NoSelfInstall ? (bool?)null : _controller.GuideDone();
+            if (Guide.ShouldShow(_state, done, _options)) StartGuide(GuideStep.Welcome);
+            else if (Guide.ShouldMarkDone(_state, done, _options)) _controller.MarkGuideDone();
+        }
+
+        /// <summary>Shows the guide at a step in place of the Pengu Loader card, the plugin list and the footer.</summary>
+        internal void StartGuide(GuideStep step)
+        {
+            _guideStep = step;
+            if (_guide == null)
+            {
+                _root.SuspendLayout();
+                _guide = new GuidePanel();
+                _guide.ActionRequested += HandleGuideAction;
+                _guide.AutoUpdateChanged += on =>
+                {
+                    if (_controller != null) Fire(() => Task.Run(() => _controller.SetAutoUpdate(on)), needsLock: false);
+                };
+                _pengu.Visible = false;
+                _footer.Visible = false;
+                _root.Controls.Remove(_list);
+                _root.Controls.Add(_guide, 0, 4);
+                _root.ResumeLayout();
+            }
+            RenderGuide();
+        }
+
+        private void RenderGuide()
+        {
+            _guide.PluginErrors = _guideErrors;
+            _guide.Render(_state ?? new ViewState(), _guideStep, _clientState);
+        }
+
+        internal void HandleGuideAction(GuideAction action)
+        {
+            if (_guide == null || _busy) return;
+            switch (action)
+            {
+                case GuideAction.Next:
+                    _guideStep = Guide.Next(_guideStep);
+                    RenderGuide();
+                    break;
+                case GuideAction.Back:
+                    _guideStep = Guide.Previous(_guideStep);
+                    RenderGuide();
+                    break;
+                case GuideAction.Skip:
+                case GuideAction.Finish:
+                    EndGuide();
+                    break;
+                case GuideAction.InstallPengu:
+                    Fire(InstallPenguAsync);
+                    break;
+                case GuideAction.EnablePengu:
+                    Fire(TogglePenguAsync);
+                    break;
+                case GuideAction.InstallSelected:
+                    IList<string> keys = _guide.SelectedPluginKeys;
+                    Fire(() => InstallSelectedAsync(keys));
+                    break;
+            }
+        }
+
+        // Skip and Finish: saved in real runs, so the guide does not come back. Closing the window saves nothing.
+        private void EndGuide()
+        {
+            if (_controller != null && Guide.ShouldPersist(_options)) _controller.MarkGuideDone();
+            _root.SuspendLayout();
+            _root.Controls.Remove(_guide);
+            _guide.Dispose();
+            _guide = null;
+            _root.Controls.Add(_list, 0, 4);
+            _pengu.Visible = true;
+            _footer.Visible = true;
+            _root.ResumeLayout();
+            Render(_state ?? new ViewState());
+        }
+
+        // One plugin after another; each failure is shown under its plugin instead of in a dialog. A folder that
+        // needs administrator rights stops the run and offers the restart, as everywhere else.
+        private async Task InstallSelectedAsync(IList<string> keys)
+        {
+            _guideErrors.Clear();
+            foreach (string key in keys)
+            {
+                PluginRow row = _state.CatalogRows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
+                if (row == null) continue;
+                try
+                {
+                    await _controller.InstallOrUpdateAsync(row);
+                }
+                catch (NeedsAdminException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Installing " + key + " failed.", ex);
+                    _guideErrors[key] = ErrorText.For(ex);
+                }
+            }
         }
 
         private void ShowMessage(string text, MessageKind kind)
@@ -539,7 +670,8 @@ namespace PluginManager.UI
             PenguSetupResult result = await _controller.InstallPenguAsync(Handle);
             if (result.Ok)
             {
-                _afterReload = () => Strings.Get("pengu.done");
+                // The guide's step shows the result itself.
+                if (_guide == null) _afterReload = () => Strings.Get("pengu.done");
                 return;
             }
             ShowMessage(Strings.Format("error.pengu.step", result.FailedStep, result.ExitCode) + "\n\n" + Strings.Get("error.pengu.manual"),

@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Forms;
+using PluginManager.App;
+using PluginManager.Catalogs;
+using PluginManager.Model;
+using PluginManager.Pengu;
+using PluginManager.Plugins;
+using PluginManager.UI;
+using Xunit;
+
+namespace PluginManager.Tests.UI
+{
+    public class GuidePanelTests
+    {
+        public GuidePanelTests() { Strings.UseLanguage("en"); }
+
+        private static T Named<T>(Control root, string name) where T : Control
+        {
+            return ViewTests.All(root).OfType<T>().Single(c => c.Name == name);
+        }
+
+        private static ViewState State(bool pengu, bool on, bool installed)
+        {
+            var state = new ViewState { AutoUpdate = true, AutoUpdateAvailable = true };
+            if (pengu) state.Pengu = new PenguInfo { Dir = @"X:\Pengu Loader", Version = "1.1.6", Activated = on };
+            state.CatalogRows.Add(new PluginRow
+            {
+                Entry = new CatalogPlugin
+                {
+                    Id = "lobby-buddy",
+                    Name = new Dictionary<string, string> { { "en", "Lobby Buddy" }, { "zh", "开黑助手" } },
+                    Description = new Dictionary<string, string>
+                    {
+                        { "en", "Custom lobby team shuffle and balance, player ratings and KDA, find & invite players." },
+                        { "zh", "自定义房间一键分队、平衡，玩家评分和 KDA，搜索并邀请玩家。" }
+                    }
+                },
+                Installed = installed ? new InstalledPlugin { Name = "lobby-buddy", Version = "1.5.2", Enabled = true } : null,
+                State = installed ? RowState.Current : RowState.NotInstalled,
+                CanInstall = !installed
+            });
+            return state;
+        }
+
+        private static GuidePanel Rendered(ViewState state, GuideStep step)
+        {
+            var panel = new GuidePanel();
+            panel.Render(state, step, ClientLoadState.NotRunning);
+            return panel;
+        }
+
+        [Fact]
+        public void PenguStepOffersInstallWhenMissing()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false), GuideStep.Pengu))
+            {
+                Assert.Equal("Install Pengu Loader", Named<Button>(panel, "guide-next").Text);
+                Assert.Equal(GuideAction.InstallPengu, panel.NextAction);
+                Assert.False(Named<StepChip>(panel, "guide-step-2").Done);
+            }
+        }
+
+        [Fact]
+        public void PenguStepOffersTurnOnWhenOff()
+        {
+            using (GuidePanel panel = Rendered(State(true, false, true), GuideStep.Pengu))
+            {
+                Assert.Equal("Turn on Pengu Loader", Named<Button>(panel, "guide-next").Text);
+                Assert.Equal(GuideAction.EnablePengu, panel.NextAction);
+            }
+        }
+
+        [Fact]
+        public void PenguStepIsDoneWhenOn()
+        {
+            using (GuidePanel panel = Rendered(State(true, true, false), GuideStep.Pengu))
+            {
+                Assert.Equal("Next", Named<Button>(panel, "guide-next").Text);
+                Assert.Equal(GuideAction.Next, panel.NextAction);
+                StepChip chip = Named<StepChip>(panel, "guide-step-2");
+                Assert.True(chip.Done);
+                Assert.True(chip.Current);
+                Assert.Contains("✓", Named<Label>(panel, "guide-status").Text);
+            }
+        }
+
+        [Fact]
+        public void StepperMarksDoneCurrentAndLater()
+        {
+            using (GuidePanel panel = Rendered(State(true, false, false), GuideStep.Plugins))
+            {
+                Assert.True(Named<StepChip>(panel, "guide-step-1").Done);
+                Assert.True(Named<StepChip>(panel, "guide-step-2").Done);
+                StepChip current = Named<StepChip>(panel, "guide-step-3");
+                Assert.True(current.Current);
+                Assert.False(current.Done);
+                StepChip later = Named<StepChip>(panel, "guide-step-4");
+                Assert.False(later.Current);
+                Assert.False(later.Done);
+                Assert.Equal("Done", later.Text);
+            }
+        }
+
+        [Fact]
+        public void PluginStepChecksEveryCatalogPlugin()
+        {
+            using (GuidePanel panel = Rendered(State(true, true, false), GuideStep.Plugins))
+            {
+                CheckBox box = Named<CheckBox>(panel, "guide-plugin:lobby-buddy");
+                Button next = Named<Button>(panel, "guide-next");
+                Assert.True(box.Checked);
+                Assert.Equal("Lobby Buddy", box.Text);
+                Assert.Equal(new[] { "lobby-buddy" }, panel.SelectedPluginKeys);
+                Assert.Equal("Install selected", next.Text);
+                Assert.Equal(GuideAction.InstallSelected, panel.NextAction);
+                Assert.True(next.Enabled);
+
+                box.Checked = false;
+                Assert.Empty(panel.SelectedPluginKeys);
+                Assert.False(next.Enabled);
+            }
+        }
+
+        [Fact]
+        public void UncheckedPluginStaysUncheckedAfterAReload()
+        {
+            ViewState state = State(true, true, false);
+            using (GuidePanel panel = Rendered(state, GuideStep.Plugins))
+            {
+                Named<CheckBox>(panel, "guide-plugin:lobby-buddy").Checked = false;
+                panel.Render(state, GuideStep.Plugins, ClientLoadState.NotRunning);
+                Assert.False(Named<CheckBox>(panel, "guide-plugin:lobby-buddy").Checked);
+            }
+        }
+
+        [Fact]
+        public void InstalledPluginIsShownAsInstalled()
+        {
+            using (GuidePanel panel = Rendered(State(true, true, true), GuideStep.Plugins))
+            {
+                CheckBox box = Named<CheckBox>(panel, "guide-plugin:lobby-buddy");
+                Assert.True(box.Checked);
+                Assert.False(box.Enabled);
+                Assert.Empty(panel.SelectedPluginKeys);
+                Assert.Contains("1.5.2", Named<Label>(panel, "guide-result:lobby-buddy").Text);
+                Assert.Equal(GuideAction.Next, panel.NextAction);
+                Assert.Equal("Next", Named<Button>(panel, "guide-next").Text);
+                Assert.True(Named<StepChip>(panel, "guide-step-3").Done);
+            }
+        }
+
+        [Fact]
+        public void FailedInstallShowsItsErrorAndAWayOn()
+        {
+            using (GuidePanel panel = Rendered(State(true, true, false), GuideStep.Plugins))
+            {
+                Assert.False(Named<Button>(panel, "guide-continue").Visible);
+                panel.PluginErrors = new Dictionary<string, string> { { "lobby-buddy", "Can't reach GitHub. Try again later." } };
+                panel.Render(State(true, true, false), GuideStep.Plugins, ClientLoadState.NotRunning);
+                Assert.Contains("Can't reach GitHub.", Named<Label>(panel, "guide-result:lobby-buddy").Text);
+                Assert.Equal(GuideAction.InstallSelected, panel.NextAction);
+                Button next = Named<Button>(panel, "guide-continue");
+                Assert.True(next.Visible);
+                Assert.Equal("Next", next.Text);
+            }
+        }
+
+        [Fact]
+        public void DoneStepFinishesAndMirrorsTheAutoUpdateSetting()
+        {
+            ViewState state = State(true, true, true);
+            state.AutoUpdate = false;
+            using (GuidePanel panel = Rendered(state, GuideStep.Done))
+            {
+                Assert.Equal("Finish", Named<Button>(panel, "guide-next").Text);
+                Assert.Equal(GuideAction.Finish, panel.NextAction);
+                CheckBox auto = Named<CheckBox>(panel, "guide-auto-update");
+                Assert.IsType<ToggleSwitch>(auto);
+                Assert.False(auto.Checked);
+                Assert.True(auto.Enabled);
+                Assert.Single(ViewTests.All(panel), c => c.Name == "guide-client-check");
+
+                bool? changed = null;
+                panel.AutoUpdateChanged += on => changed = on;
+                auto.Checked = true;
+                Assert.True(changed);
+                Assert.True(panel.AutoUpdate);
+            }
+        }
+
+        [Fact]
+        public void RenderingDoesNotReportTheAutoUpdateSwitch()
+        {
+            using (GuidePanel panel = Rendered(State(true, true, true), GuideStep.Done))
+            {
+                bool raised = false;
+                panel.AutoUpdateChanged += on => raised = true;
+                ViewState off = State(true, true, true);
+                off.AutoUpdate = false;
+                panel.Render(off, GuideStep.Done, ClientLoadState.NotRunning);
+                Assert.False(raised);
+            }
+        }
+
+        [Fact]
+        public void SkipIsOfferedOnEveryStepAndBackAfterTheFirst()
+        {
+            foreach (GuideStep step in Enum.GetValues(typeof(GuideStep)))
+                using (GuidePanel panel = Rendered(State(false, false, false), step))
+                {
+                    Assert.Equal("Skip the guide", Named<Button>(panel, "guide-skip").Text);
+                    Assert.Equal(step != GuideStep.Welcome, Named<Button>(panel, "guide-back").Visible);
+                    if (step == GuideStep.Welcome) Assert.Equal("Start", Named<Button>(panel, "guide-next").Text);
+                    Assert.False(string.IsNullOrEmpty(Named<Label>(panel, "guide-title").Text));
+                    Assert.False(string.IsNullOrEmpty(Named<Label>(panel, "guide-body").Text));
+                }
+        }
+
+        [Fact]
+        public void ButtonsRaiseTheirActions()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false), GuideStep.Pengu))
+            {
+                var raised = new List<GuideAction>();
+                panel.ActionRequested += a => raised.Add(a);
+                Named<Button>(panel, "guide-skip").PerformClick();
+                Named<Button>(panel, "guide-back").PerformClick();
+                Named<Button>(panel, "guide-next").PerformClick();
+                Assert.Equal(new[] { GuideAction.Skip, GuideAction.Back, GuideAction.InstallPengu }, raised);
+            }
+        }
+
+        // The guide replaces the main content (the header stays) until it is skipped or finished.
+        [Fact]
+        public void GuideReplacesTheMainContentUntilSkipped()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(State(false, false, false));
+                Assert.DoesNotContain(ViewTests.All(form), c => c.Name == "guide");
+                form.StartGuide(GuideStep.Welcome);
+                Assert.Single(ViewTests.All(form), c => c.Name == "guide");
+                Assert.DoesNotContain(ViewTests.All(form), c => c.Name == "plugin-list");
+                Assert.Single(ViewTests.All(form), c => c.Name == "app-title");
+
+                form.HandleGuideAction(GuideAction.Next);
+                Assert.True(Named<StepChip>(form, "guide-step-2").Current);
+                form.HandleGuideAction(GuideAction.Back);
+                Assert.True(Named<StepChip>(form, "guide-step-1").Current);
+
+                form.HandleGuideAction(GuideAction.Skip);
+                Assert.DoesNotContain(ViewTests.All(form), c => c.Name == "guide");
+                Assert.Single(ViewTests.All(form), c => c.Name == "plugin-list");
+            }
+        }
+
+        // Guard for 150%+ display scaling, as the main window's layout test: with 18 pt text every button, check box
+        // and link of every step stays inside the window (inside a scrolling area it only has to fit across).
+        [Theory]
+        [InlineData("en")]
+        [InlineData("zh")]
+        public void EveryStepFitsWithDoubleSizeText(string lang)
+        {
+            Strings.UseLanguage(lang);
+            try
+            {
+                foreach (ViewState state in new[] { State(false, false, false), State(true, false, false), State(true, true, true) })
+                    foreach (GuideStep step in Enum.GetValues(typeof(GuideStep)))
+                        using (var form = new MainForm(null, new Options(), 18F))
+                        {
+                            form.Render(state);
+                            form.StartGuide(step);
+                            form.PerformLayout();
+                            Control root = form.Controls[0];
+                            Control guide = ViewTests.All(root).Single(c => c.Name == "guide");
+                            List<Control> clickable = ViewTests.All(guide).Where(c => c is Button || c is LinkLabel || c is CheckBox).ToList();
+                            Assert.NotEmpty(clickable);
+                            foreach (Control c in clickable)
+                            {
+                                System.Drawing.Rectangle r = ViewTests.BoundsIn(root, c);
+                                System.Drawing.Rectangle box = root.ClientRectangle;
+                                string what = lang + " " + step + ": " + c.Name + " at " + r + " is outside " + box;
+                                if (ViewTests.InScrollingList(root, c)) Assert.True(r.Left >= box.Left && r.Right <= box.Right, what);
+                                else Assert.True(box.Contains(r), what);
+                            }
+                        }
+            }
+            finally
+            {
+                Strings.UseLanguage("en");
+            }
+        }
+    }
+}

@@ -23,6 +23,21 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
+        public void GuideDoneRoundTrips()
+        {
+            using (var dir = new TempDir())
+            {
+                string path = Path.Combine(dir.Path, "settings.json");
+                File.WriteAllText(path, "{\"autoUpdate\":true}");
+                Assert.Null(Settings.Load(path).GuideDone);
+
+                new Settings { AutoUpdate = true, GuideDone = true }.Save(path);
+                Assert.Contains("\"guideDone\":true", File.ReadAllText(path));
+                Assert.True(Settings.Load(path).GuideDone);
+            }
+        }
+
+        [Fact]
         public void AutoUpdate_MissingKey_IsNullAndCountsAsOn()
         {
             using (var dir = new TempDir())
