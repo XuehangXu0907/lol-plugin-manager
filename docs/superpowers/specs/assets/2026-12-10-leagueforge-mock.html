@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LoL Plugin Manager mockups</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif; background: #3a3d44; padding: 30px; display: flex; gap: 40px; align-items: flex-start; }
+  .label { position: absolute; top: 6px; left: 30px; color: #ddd; font-size: 14px; }
+
+  /* ---------- theme A: hextech gold ---------- */
+  .a {
+    --win-bg: linear-gradient(165deg, #0C1B30 0%, #06121F 55%, #010A13 100%);
+    --title-bg: #010A13; --title-fg: #A09B8C;
+    --panel: rgba(13, 27, 44, .92); --panel-border: #3C2F12; --panel-hi: #785A28;
+    --heading: #C8AA6E; --text: #F0E6D2; --muted: #8C8A82;
+    --accent: #C8AA6E; --ok: #0AC8B9; --new: #0AC8B9;
+    --btn-bg: linear-gradient(#1E2328, #10151C); --btn-border: #C8AA6E; --btn-fg: #F0E6D2;
+    --ghost-border: #4A4A46; --ghost-fg: #A09B8C;
+    --radius: 2px; --card-radius: 2px;
+    --footer-bg: rgba(1, 10, 19, .85);
+  }
+  /* ---------- theme B: ember orange ---------- */
+  .b {
+    --win-bg: #17171B;
+    --title-bg: #101013; --title-fg: #9A9AA5;
+    --panel: #222228; --panel-border: #2C2C34; --panel-hi: #3A3A44;
+    --heading: #FFFFFF; --text: #E8E8EC; --muted: #9A9AA5;
+    --accent: #F26B3A; --ok: #3DD68C; --new: #F26B3A;
+    --btn-bg: #F26B3A; --btn-border: #F26B3A; --btn-fg: #FFFFFF;
+    --ghost-border: #3A3A44; --ghost-fg: #E8E8EC;
+    --radius: 6px; --card-radius: 10px;
+    --footer-bg: #1C1C21;
+  }
+
+  .win { width: 860px; height: 640px; background: var(--win-bg); color: var(--text); display: flex; flex-direction: column;
+         box-shadow: 0 12px 40px rgba(0,0,0,.55); border: 1px solid #000; overflow: hidden; }
+  .titlebar { height: 34px; background: var(--title-bg); color: var(--title-fg); display: flex; align-items: center; padding-left: 10px; font-size: 13px; gap: 8px; flex: none; }
+  .titlebar svg { width: 18px; height: 18px; }
+  .titlebar .controls { margin-left: auto; display: flex; }
+  .titlebar .controls span { width: 46px; text-align: center; font-size: 13px; }
+
+  .body { flex: 1; padding: 18px 24px 10px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+
+  .hero { position: relative; flex: none; overflow: hidden; }
+  .a .hero { height: 64px; border-bottom: 1px solid var(--panel-border); display: flex; align-items: center; gap: 14px; }
+  .a .hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+                    background: linear-gradient(90deg, transparent, #C8AA6E 30%, #F0E6D2 50%, #C8AA6E 70%, transparent); }
+  .b .hero { height: 120px; border-radius: var(--card-radius); padding: 20px 24px; display: flex; align-items: center; gap: 18px;
+             background: radial-gradient(circle at 85% 20%, rgba(242,107,58,.55), transparent 45%),
+                         radial-gradient(circle at 60% 120%, rgba(120,60,200,.55), transparent 55%),
+                         linear-gradient(120deg, #24202C, #191920); }
+  .b .hero::before { content: ""; position: absolute; inset: 0; opacity: .12;
+      background-image: radial-gradient(circle, #fff 1px, transparent 1.5px); background-size: 14px 14px; }
+  .hero svg { width: 46px; height: 46px; flex: none; position: relative; }
+  .b .hero svg { width: 64px; height: 64px; }
+  .hero-title { font-size: 20px; font-weight: 700; color: var(--heading); position: relative; }
+  .a .hero-title { letter-spacing: 3px; }
+  .hero-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; position: relative; }
+  .b .hero-sub { color: #C9C9D2; }
+
+  .card { background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--card-radius); padding: 14px 16px; display: flex; align-items: center; gap: 14px; flex: none; }
+  .a .card { border-left: 2px solid var(--panel-hi); }
+  .emblem { width: 52px; height: 52px; flex: none; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-size: 15.5px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 10px; }
+  .desc { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .pill { font-size: 11.5px; font-weight: 400; padding: 2px 9px; border-radius: 20px; border: 1px solid currentColor; }
+  .pill.ok { color: var(--ok); }
+  .chips { margin-top: 7px; display: flex; gap: 8px; font-size: 12px; }
+  .chip { padding: 2px 8px; border-radius: var(--radius); background: rgba(255,255,255,.06); color: var(--muted); }
+  .chip.new { color: var(--new); background: transparent; border: 1px solid var(--new); }
+  .btns { display: flex; gap: 8px; flex: none; }
+  .btn { font: inherit; font-size: 13px; padding: 7px 16px; border-radius: var(--radius); border: 1px solid var(--ghost-border); color: var(--ghost-fg); background: transparent; }
+  .btn.primary { background: var(--btn-bg); border-color: var(--btn-border); color: var(--btn-fg); font-weight: 700; }
+  .a .btn.primary { box-shadow: inset 0 0 10px rgba(200,170,110,.25), 0 0 8px rgba(10,200,185,.15); }
+  .btn.big { padding: 9px 26px; font-size: 14px; }
+  .section { font-size: 12.5px; color: var(--heading); display: flex; align-items: center; gap: 8px; margin-top: 4px; flex: none; }
+  .a .section { letter-spacing: 2px; }
+  .section .count { color: var(--muted); }
+  .section::after { content: ""; flex: 1; height: 1px; background: var(--panel-border); }
+  .card.dim { opacity: .75; padding: 10px 16px; }
+
+  .footer { flex: none; background: var(--footer-bg); border-top: 1px solid var(--panel-border); padding: 12px 24px; display: flex; align-items: center; gap: 18px; font-size: 12.5px; color: var(--muted); }
+  .toggle { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  .switch { width: 34px; height: 18px; border-radius: 9px; background: var(--accent); position: relative; }
+  .switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .a .switch { background: #0A323C; border: 1px solid var(--ok); }
+  .a .switch::after { background: var(--ok); top: 1px; }
+  .link { margin-left: auto; color: var(--accent); }
+
+  /* ---------- onboarding ---------- */
+  .steps { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); flex: none; padding: 4px 0 6px; }
+  .step { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--ghost-border); display: grid; place-items: center; font-size: 12px; }
+  .step.done .dot { border-color: var(--ok); color: var(--ok); }
+  .step.now { color: var(--text); font-weight: 700; }
+  .step.now .dot { border-color: var(--accent); background: var(--accent); color: #111; }
+  .a .step.now .dot { background: transparent; color: var(--accent); box-shadow: 0 0 8px rgba(200,170,110,.5); }
+  .bar { flex: 1; height: 1px; background: var(--panel-border); }
+  .stage { flex: 1; display: flex; gap: 28px; align-items: center; padding: 10px 8px; }
+  .stage .big-emblem { width: 150px; height: 150px; flex: none; }
+  .stage h2 { font-size: 24px; color: var(--heading); margin-bottom: 14px; }
+  .a .stage h2 { letter-spacing: 2px; }
+  .stage p { font-size: 14px; line-height: 1.75; color: var(--text); margin-bottom: 10px; }
+  .stage p b { color: var(--accent); }
+  .hint { font-size: 12.5px; color: var(--muted); border: 1px dashed var(--ghost-border); border-radius: var(--radius); padding: 9px 12px; margin-top: 6px; line-height: 1.6; }
+  .uac { display: inline-flex; gap: 6px; align-items: center; background: rgba(255,255,255,.06); padding: 1px 8px; border-radius: var(--radius); font-size: 13px; }
+  .nav { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 24px; border-top: 1px solid var(--panel-border); background: var(--footer-bg); font-size: 12.5px; color: var(--muted); }
+  .nav .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0E6D2"/><stop offset=".45" stop-color="#C8AA6E"/><stop offset="1" stop-color="#785A28"/></linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16304E"/><stop offset="1" stop-color="#050E1A"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9FF5EC"/><stop offset="1" stop-color="#0A9A8F"/></linearGradient>
+    <linearGradient id="ember" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9A5C"/><stop offset="1" stop-color="#D9431B"/></linearGradient>
+    <path id="piece" d="M30 40 H45 a7 7 0 1 1 10 0 H70 V55 a7 7 0 1 1 0 10 V80 H30 Z"/>
+    <path id="hex" d="M50 4 L90 27 V73 L50 96 L10 73 V27 Z"/>
+    <!-- icon A: gold hexagon, teal puzzle piece -->
+    <symbol id="iconA" viewBox="0 0 100 100">
+      <use href="#hex" fill="url(#navy)" stroke="url(#gold)" stroke-width="6"/>
+      <path d="M50 14 L81 32 V68 L50 86 L19 68 V32 Z" fill="none" stroke="#785A28" stroke-width="1.5" opacity=".8"/>
+      <use href="#piece" transform="translate(-2 -6)" fill="url(#teal)"/>
+    </symbol>
+    <!-- icon B: ember rounded square, white puzzle piece -->
+    <symbol id="iconB" viewBox="0 0 100 100">
+      <rect x="6" y="6" width="88" height="88" rx="22" fill="url(#ember)"/>
+      <use href="#piece" transform="translate(-2 -6)" fill="#fff"/>
+    </symbol>
+    <!-- plugin emblems -->
+    <symbol id="pengu" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="44" fill="var(--panel-hi)" opacity=".35"/>
+      <circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="3"/>
+      <text x="50" y="66" text-anchor="middle" font-size="46" font-weight="700" fill="var(--text)" font-family="Segoe UI">P</text>
+    </symbol>
+    <symbol id="buddy" viewBox="0 0 100 100">
+      <use href="#hex" fill="var(--panel-hi)" opacity=".35"/>
+      <use href="#hex" fill="none" stroke="var(--accent)" stroke-width="4"/>
+      <circle cx="38" cy="40" r="9" fill="var(--text)"/><path d="M22 70 q16 -22 32 0 Z" fill="var(--text)"/>
+      <circle cx="62" cy="40" r="9" fill="var(--accent)"/><path d="M46 70 q16 -22 32 0 Z" fill="var(--accent)"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- main window -->
+<div class="win" id="main">
+  <div class="titlebar"><svg><use class="appicon" href="#iconA"/></svg>插件管家 1.1.0<div class="controls"><span>—</span><span>☐</span><span>✕</span></div></div>
+  <div class="body">
+    <div class="hero">
+      <svg><use class="appicon" href="#iconA"/></svg>
+      <div><div class="hero-title">插件管家</div><div class="hero-sub">英雄联盟客户端插件 · 一键安装，自动更新</div></div>
+    </div>
+    <div class="card">
+      <svg class="emblem"><use href="#pengu"/></svg>
+      <div class="grow">
+        <div class="name">Pengu Loader 1.1.6 <span class="pill ok">● 已开启</span></div>
+        <div class="desc">C:\Users\你\AppData\Local\Pengu Loader</div>
+      </div>
+      <div class="btns"><button class="btn">关闭</button><button class="btn">更改位置…</button></div>
+    </div>
+    <div class="section">插件 <span class="count">1</span></div>
+    <div class="card">
+      <svg class="emblem"><use href="#buddy"/></svg>
+      <div class="grow">
+        <div class="name">开黑助手 Lobby Buddy</div>
+        <div class="desc">自定义房间分队和平衡、玩家评分和 KDA、找人和邀请。</div>
+        <div class="chips"><span class="chip">已装 1.5.2</span><span class="chip new">新版本 1.5.3</span></div>
+      </div>
+      <div class="btns"><button class="btn primary">更新</button><button class="btn">关闭</button><button class="btn">移除</button></div>
+    </div>
+    <div class="section">其他插件（不在列表里） <span class="count">1</span></div>
+    <div class="card dim">
+      <div class="grow"><div class="name" style="font-size:14px">dev-link</div><div class="desc">开发副本（链接），不会被改动</div></div>
+    </div>
+  </div>
+  <div class="footer">
+    <button class="btn primary big">全部更新</button>
+    <span class="toggle"><span class="switch"></span>开机后自动更新插件</span>
+    <span class="link">打开日志文件夹</span>
+  </div>
+</div>
+
+<!-- first run guide -->
+<div class="win" id="guide">
+  <div class="titlebar"><svg><use class="appicon" href="#iconA"/></svg>插件管家 · 首次设置<div class="controls"><span>—</span><span>☐</span><span>✕</span></div></div>
+  <div class="body">
+    <div class="steps">
+      <div class="step done"><span class="dot">✓</span>欢迎</div><div class="bar"></div>
+      <div class="step now"><span class="dot">2</span>Pengu Loader</div><div class="bar"></div>
+      <div class="step"><span class="dot">3</span>选择插件</div><div class="bar"></div>
+      <div class="step"><span class="dot">4</span>完成</div>
+    </div>
+    <div class="stage">
+      <svg class="big-emblem"><use href="#pengu"/></svg>
+      <div>
+        <h2>安装 Pengu Loader</h2>
+        <p>Pengu Loader 是让英雄联盟客户端加载插件的免费工具，插件都靠它运行。</p>
+        <p>点下面的 <b>安装</b> 后，Windows 会问一次 <span class="uac">🛡 是否允许此应用对你的设备进行更改？</span>，请点 <b>是</b>。</p>
+        <div class="hint">装好后不用打开它，以后由插件管家帮你开关和更新。<br>如果杀毒软件拦截，请选择「允许」。</div>
+      </div>
+    </div>
+  </div>
+  <div class="nav">
+    <span>跳过引导</span><span class="spacer"></span>
+    <button class="btn">上一步</button><button class="btn primary big">安装 Pengu Loader</button>
+  </div>
+</div>
+
+<script>
+  const theme = new URLSearchParams(location.search).get('theme') || 'a'
+  document.querySelectorAll('.win').forEach(w => w.classList.add(theme))
+  if (theme === 'b') document.querySelectorAll('.appicon').forEach(u => u.setAttribute('href', '#iconB'))
+</script>
+</body>
+</html>
