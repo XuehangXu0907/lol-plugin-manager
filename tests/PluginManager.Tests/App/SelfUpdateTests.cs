@@ -27,9 +27,11 @@ namespace PluginManager.Tests.App
         [Fact]
         public void SelfUpdateIsNewer()
         {
-            Assert.True(SelfUpdate.IsNewer(Info("1.0.1", null)));
-            Assert.False(SelfUpdate.IsNewer(Info("1.0.0", null)));
-            Assert.False(SelfUpdate.IsNewer(Info("0.9.9", null)));
+            // Relative to AppInfo.Version (1.1.0).
+            Assert.True(SelfUpdate.IsNewer(Info("1.1.1", null)));
+            Assert.True(SelfUpdate.IsNewer(Info("1.2.0", null)));
+            Assert.False(SelfUpdate.IsNewer(Info("1.1.0", null)));
+            Assert.False(SelfUpdate.IsNewer(Info("1.0.9", null)));
         }
 
         [Fact]

@@ -4,7 +4,7 @@
 
 ## 通话前 / Before the call
 
-1. **决定朋友怎么拿到 exe / Decide how the friend gets the exe.** 两种都可以：(a) 先把仓库设为公开并发布 v1.0.0 release（见 `docs/release.md`），朋友从 `https://github.com/XuehangXu0907/lol-plugin-manager/releases/latest/download/Leagueforge.exe` 下载；(b) 直接把 `src\PluginManager\bin\Release\net48\Leagueforge.exe` 发给朋友。仓库还没公开时，插件列表用 exe 里自带的那份，Leagueforge 自己的更新检查失败只记进日志，不影响使用。 Either works: (a) make the repo public and publish a v1.0.0 release first (see `docs/release.md`), then the friend downloads from `…/releases/latest/download/Leagueforge.exe`; or (b) send the Release-built `Leagueforge.exe` directly. Before the repo is public, the app uses the catalog built into the exe, and its own update check only logs the failure.
+1. **决定朋友怎么拿到 exe / Decide how the friend gets the exe.** 两种都可以：(a) 朋友从 `https://github.com/XuehangXu0907/lol-plugin-manager/releases/latest/download/Leagueforge.exe` 下载最新 release（发布步骤见 `docs/release.md`）；(b) 直接把 `src\PluginManager\bin\Release\net48\Leagueforge.exe` 发给朋友。连不上 GitHub 时，插件列表用 exe 里自带的那份，Leagueforge 自己的更新检查失败只记进日志，不影响使用。 Either works: (a) the friend downloads the latest release from `…/releases/latest/download/Leagueforge.exe` (release steps in `docs/release.md`); or (b) send the Release-built `Leagueforge.exe` directly. When GitHub cannot be reached, the app uses the catalog built into the exe, and its own update check only logs the failure.
 2. **问朋友这几件事 / Ask the friend:**
    - Windows 显示语言（中文还是英文）：决定界面语言。快捷方式都叫 "Leagueforge"。 Windows display language (Chinese or English): it decides the UI language. The shortcuts are named "Leagueforge" either way.
    - 显示缩放和分辨率（设置 → 系统 → 屏幕 → 缩放，比如 125%、150%）。 Display scaling and resolution (Settings → System → Display → Scale, e.g. 125%, 150%).

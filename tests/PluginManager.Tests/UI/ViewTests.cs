@@ -98,8 +98,8 @@ namespace PluginManager.Tests.UI
         }
 
         [Theory]
-        [InlineData("en", "Leagueforge 1.0.0")]
-        [InlineData("zh", "Leagueforge 1.0.0")]
+        [InlineData("en", "Leagueforge 1.1.0")]
+        [InlineData("zh", "Leagueforge 1.1.0")]
         public void WindowTitleShowsTheVersion(string lang, string title)
         {
             Strings.UseLanguage(lang);
