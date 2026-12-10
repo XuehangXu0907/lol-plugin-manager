@@ -10,6 +10,8 @@ namespace PluginManager.Tests.Fakes
 
         public List<string> Arguments { get; } = new List<string>();
 
+        public List<string> IconRefreshes { get; } = new List<string>();
+
         /// <summary>What ReadTarget answers, by link path; a link missing here reads as unreadable (null).</summary>
         public Dictionary<string, string> Targets { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -17,6 +19,11 @@ namespace PluginManager.Tests.Fakes
         {
             Created.Add((linkPath, targetPath));
             Arguments.Add(arguments);
+        }
+
+        public void RefreshIcon(string targetPath)
+        {
+            IconRefreshes.Add(targetPath);
         }
 
         public string ReadTarget(string linkPath)

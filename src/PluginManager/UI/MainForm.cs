@@ -36,6 +36,8 @@ namespace PluginManager.UI
         private bool _checkingClient;
         // Plugin key → error text of the guide's last install attempt.
         private readonly Dictionary<string, string> _guideErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Why the guide's last Pengu Loader action failed: shown in step 2 (not in a dialog) until the step changes.
+        private string _guidePenguError;
         private Font _bold;
         private Font _titleFont;
         private Image _iconImage;
@@ -501,7 +503,7 @@ namespace PluginManager.UI
             if (!string.IsNullOrEmpty(text)) ShowMessage(text, MessageKind.Info);
         }
 
-        private void SetBusy(bool busy)
+        internal void SetBusy(bool busy)
         {
             _busy = busy;
             _root.Enabled = !busy;
@@ -547,6 +549,7 @@ namespace PluginManager.UI
         private void RenderGuide()
         {
             _guide.PluginErrors = _guideErrors;
+            _guide.PenguError = _guidePenguError;
             _guide.Render(_state ?? new ViewState(), _guideStep, _clientState);
             UpdateClientTimer();
         }
@@ -603,10 +606,12 @@ namespace PluginManager.UI
             switch (action)
             {
                 case GuideAction.Next:
+                    _guidePenguError = null;
                     _guideStep = Guide.Next(_guideStep);
                     RenderGuide();
                     break;
                 case GuideAction.Back:
+                    _guidePenguError = null;
                     _guideStep = Guide.Previous(_guideStep);
                     RenderGuide();
                     break;
@@ -615,10 +620,10 @@ namespace PluginManager.UI
                     EndGuide();
                     break;
                 case GuideAction.InstallPengu:
-                    Fire(InstallPenguAsync);
+                    Fire(() => GuidePenguAsync(InstallPenguAsync));
                     break;
                 case GuideAction.EnablePengu:
-                    Fire(TogglePenguAsync);
+                    Fire(() => GuidePenguAsync(TogglePenguAsync));
                     break;
                 case GuideAction.InstallSelected:
                     IList<string> keys = _guide.SelectedPluginKeys;
@@ -666,6 +671,34 @@ namespace PluginManager.UI
                     _guideErrors[key] = ErrorText.For(ex);
                 }
             }
+        }
+
+        // A Pengu Loader action from the guide: its error goes into step 2 instead of a dialog. The administrator
+        // question still comes as a dialog, since it needs an answer.
+        private async Task GuidePenguAsync(Func<Task> work)
+        {
+            _guidePenguError = null;
+            try
+            {
+                await work();
+            }
+            catch (Exception ex) when (!(ex is NeedsAdminException))
+            {
+                Log.Error("Pengu Loader action from the guide failed.", ex);
+                _guidePenguError = ErrorText.For(ex);
+            }
+        }
+
+        /// <summary>Reports a failed Pengu Loader install or switch-on: in step 2 while the guide is open, else in a dialog.</summary>
+        internal void PenguFailed(string text)
+        {
+            if (_guide == null)
+            {
+                ShowMessage(text, MessageKind.Warning);
+                return;
+            }
+            _guidePenguError = text;
+            RenderGuide();
         }
 
         private void ShowMessage(string text, MessageKind kind)
@@ -729,8 +762,7 @@ namespace PluginManager.UI
                 if (_guide == null) _afterReload = () => Strings.Get("pengu.done");
                 return;
             }
-            ShowMessage(Strings.Format("error.pengu.step", result.FailedStep, result.ExitCode) + "\n\n" + Strings.Get("error.pengu.manual"),
-                MessageKind.Warning);
+            PenguFailed(Strings.Format("error.pengu.step", result.FailedStep, result.ExitCode) + "\n\n" + Strings.Get("error.pengu.manual"));
             Relaunch.OpenFolder(Settings.DataDir());
         }
 
@@ -744,7 +776,13 @@ namespace PluginManager.UI
             await Task.Run(() => _controller.SetPenguActive(turnOn, owner));
 
             // The exit code is not trusted: the reloaded state decides whether it worked.
-            _afterReload = () => _state.Pengu != null && _state.Pengu.Activated == turnOn ? null : Strings.Get("error.pengu.manual");
+            _afterReload = () =>
+            {
+                if (_state.Pengu != null && _state.Pengu.Activated == turnOn) return null;
+                if (_guide == null) return Strings.Get("error.pengu.manual");
+                PenguFailed(Strings.Get("error.pengu.manual"));
+                return null;
+            };
         }
 
         private Task ChoosePenguFolderAsync(string path)

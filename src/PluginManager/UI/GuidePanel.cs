@@ -67,6 +67,9 @@ namespace PluginManager.UI
         /// <summary>Plugin key → error text of the last install attempt; shown under each plugin on the plugins step.</summary>
         public IDictionary<string, string> PluginErrors { get; set; } = new Dictionary<string, string>();
 
+        /// <summary>Why the last Pengu Loader install or switch-on from step 2 failed; shown there until it is on.</summary>
+        public string PenguError { get; set; }
+
         /// <summary>Ticked plugins that are not installed yet.</summary>
         public IList<string> SelectedPluginKeys
         {
@@ -322,13 +325,16 @@ namespace PluginManager.UI
         private void RenderPengu(ViewState state)
         {
             Show("guide.pengu.title", "guide.pengu.body");
+            bool failed = !string.IsNullOrEmpty(PenguError);
             if (state.Pengu == null)
             {
+                if (failed) SetStatus(PenguError, Theme.Error);
                 SetNext("guide.install.pengu", GuideAction.InstallPengu);
             }
             else if (!state.Pengu.Activated)
             {
-                SetStatus(Strings.Get("guide.pengu.off"), Theme.Text);
+                if (failed) SetStatus(PenguError, Theme.Error);
+                else SetStatus(Strings.Get("guide.pengu.off"), Theme.Text);
                 SetNext("guide.enable.pengu", GuideAction.EnablePengu);
             }
             else

@@ -38,6 +38,7 @@ namespace PluginManager.App
             Directory.CreateDirectory(desktopDir);
             shortcuts.Create(Path.Combine(programsDir, shortcutName + ".lnk"), installedExe, AppInfo.ProductName);
             shortcuts.Create(Path.Combine(desktopDir, shortcutName + ".lnk"), installedExe, AppInfo.ProductName);
+            shortcuts.RefreshIcon(installedExe);
         }
     }
 }

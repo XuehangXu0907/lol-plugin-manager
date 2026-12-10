@@ -140,6 +140,19 @@ namespace PluginManager.Tests.App
                 Assert.False(File.Exists(startupOld));
                 Assert.Equal(new[] { (Path.Combine(e.Folder, "Leagueforge.lnk"), e.Exe), (Path.Combine(programs, "Leagueforge.lnk"), e.Exe) },
                     e.Shortcuts.Created.ToArray());
+                // An update in place from 1.0.0 (no icon): the new shortcuts must not show the cached blank icon.
+                Assert.Equal(new[] { e.Exe }, e.Shortcuts.IconRefreshes);
+            }
+        }
+
+        [Fact]
+        public void RunWithNothingToMigrateLeavesTheIconCacheAlone()
+        {
+            using (var e = new Env())
+            {
+                e.Link("Leagueforge.lnk", e.Exe);
+                new ShortcutMigration(e.Shortcuts, e.Exe, e.Folder, e.Dir.Sub("Programs Menu"), e.Dir.Sub("Startup")).Run();
+                Assert.Empty(e.Shortcuts.IconRefreshes);
             }
         }
     }

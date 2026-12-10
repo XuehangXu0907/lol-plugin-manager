@@ -297,6 +297,45 @@ namespace PluginManager.Tests.UI
         }
 
         // The guide replaces the main content (the header stays) until it is skipped or finished.
+        // The spec: Pengu Loader's progress and errors show in the step (not only in a dialog that is gone once closed).
+        [Fact]
+        public void PenguStepShowsTheLastErrorUntilItIsOn()
+        {
+            var panel = new GuidePanel();
+            panel.PenguError = "Pengu Loader was not installed (step setup, code 5).";
+            panel.Render(State(false, false, false), GuideStep.Pengu, ClientLoadState.NotRunning);
+            Label status = Named<Label>(panel, "guide-status");
+            Assert.Equal("Pengu Loader was not installed (step setup, code 5).", status.Text);
+            Assert.Equal(Theme.Error, status.ForeColor);
+            Assert.Equal("Install Pengu Loader", Named<Button>(panel, "guide-next").Text);
+
+            panel.Render(State(true, false, false), GuideStep.Pengu, ClientLoadState.NotRunning);
+            Assert.Equal(Theme.Error, Named<Label>(panel, "guide-status").ForeColor);
+            Assert.Equal("Turn on Pengu Loader", Named<Button>(panel, "guide-next").Text);
+
+            panel.Render(State(true, true, false), GuideStep.Pengu, ClientLoadState.NotRunning);
+            Assert.Equal(Strings.Get("guide.pengu.ready"), Named<Label>(panel, "guide-status").Text);
+        }
+
+        [Fact]
+        public void PenguFailureStaysInTheStepUntilTheStepChanges()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(State(false, false, false));
+                form.StartGuide(GuideStep.Pengu);
+                form.PenguFailed("Pengu Loader was not installed (step verify, code 1).");
+                Assert.Equal("Pengu Loader was not installed (step verify, code 1).", Named<Label>(form, "guide-status").Text);
+
+                form.Render(State(true, false, false));
+                Assert.Equal("Pengu Loader was not installed (step verify, code 1).", Named<Label>(form, "guide-status").Text);
+
+                form.HandleGuideAction(GuideAction.Back);
+                form.HandleGuideAction(GuideAction.Next);
+                Assert.Equal(Strings.Get("guide.pengu.off"), Named<Label>(form, "guide-status").Text);
+            }
+        }
+
         [Fact]
         public void GuideReplacesTheMainContentUntilSkipped()
         {

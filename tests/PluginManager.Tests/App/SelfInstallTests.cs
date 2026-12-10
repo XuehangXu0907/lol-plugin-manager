@@ -41,6 +41,8 @@ namespace PluginManager.Tests.App
                 Assert.Equal(2, shortcuts.Created.Count);
                 Assert.Equal((Path.Combine(programs, "插件管家.lnk"), installed), shortcuts.Created[0]);
                 Assert.Equal((Path.Combine(desktop, "插件管家.lnk"), installed), shortcuts.Created[1]);
+                // The exe at that path changed (1.0.0's had no icon): the shell must read its icon again.
+                Assert.Equal(new[] { installed }, shortcuts.IconRefreshes);
             }
         }
 

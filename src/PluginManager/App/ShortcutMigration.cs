@@ -38,9 +38,11 @@ namespace PluginManager.App
         public void Run()
         {
             string name = AppInfo.ProductName + ".lnk";
-            Migrate(_shortcuts, _installedExe, _desktopDir, name, recreate: true);
-            Migrate(_shortcuts, _installedExe, _programsDir, name, recreate: true);
-            Migrate(_shortcuts, _installedExe, _startupDir, AutoStart.ShortcutName, recreate: false);
+            int migrated = Migrate(_shortcuts, _installedExe, _desktopDir, name, recreate: true).Count
+                + Migrate(_shortcuts, _installedExe, _programsDir, name, recreate: true).Count
+                + Migrate(_shortcuts, _installedExe, _startupDir, AutoStart.ShortcutName, recreate: false).Count;
+            // Old shortcuts mean this exe replaced 1.0.0's in place: the shell may still cache its blank icon.
+            if (migrated > 0) _shortcuts.RefreshIcon(_installedExe);
         }
 
         /// <summary>

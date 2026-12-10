@@ -292,6 +292,74 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        // The window disables its content while it works, and disabled labels paint in the system's disabled colour, not
+        // their own: on the dark cards every visible text must still keep at least 3:1 contrast (measured 4.6-5.4:1).
+        [Fact]
+        public void TextStaysReadableWhileTheWindowIsBusy()
+        {
+            ViewState state = StateWithRows();
+            WithDescription(state.CatalogRows[0]);
+            state.AutoUpdateAvailable = true;
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.ShowInTaskbar = false;
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new System.Drawing.Point(-32000, -32000);
+                ShowWindow(form.Handle, 4); // SW_SHOWNOACTIVATE
+                form.Render(state);
+                form.SetBusy(true);
+                var faint = new List<string>(UnreadableLabels(form));
+                form.SetBusy(false);
+                form.StartGuide(GuideStep.Pengu);
+                form.SetBusy(true);
+                faint.AddRange(UnreadableLabels(form));
+                Assert.True(faint.Count == 0, string.Join("; ", faint));
+            }
+        }
+
+        private static IEnumerable<string> UnreadableLabels(Control root)
+        {
+            foreach (Label label in All(root).OfType<Label>())
+            {
+                if (!label.Visible || string.IsNullOrEmpty(label.Text) || label.Width < 2 || label.Height < 2) continue;
+                using (var bmp = new System.Drawing.Bitmap(label.Width, label.Height))
+                {
+                    label.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, label.Width, label.Height));
+                    double ratio = TextContrast(bmp);
+                    if (label.Enabled) yield return (label.Name.Length > 0 ? label.Name : label.Text) + " is not disabled";
+                    if (ratio < 3.0) yield return (label.Name.Length > 0 ? label.Name : "'" + label.Text + "'") + " " + ratio.ToString("0.0") + ":1";
+                }
+            }
+        }
+
+        // Contrast between the label's background (its most common colour) and the pixel furthest from it.
+        private static double TextContrast(System.Drawing.Bitmap bmp)
+        {
+            var counts = new Dictionary<int, int>();
+            for (int y = 0; y < bmp.Height; y++)
+                for (int x = 0; x < bmp.Width; x++)
+                {
+                    int argb = bmp.GetPixel(x, y).ToArgb();
+                    int n;
+                    counts.TryGetValue(argb, out n);
+                    counts[argb] = n + 1;
+                }
+            double back = Luminance(System.Drawing.Color.FromArgb(counts.OrderByDescending(kv => kv.Value).First().Key));
+            double best = 1.0;
+            foreach (int argb in counts.Keys)
+            {
+                double l = Luminance(System.Drawing.Color.FromArgb(argb));
+                best = System.Math.Max(best, (System.Math.Max(l, back) + 0.05) / (System.Math.Min(l, back) + 0.05));
+            }
+            return best;
+        }
+
+        private static double Luminance(System.Drawing.Color c)
+        {
+            System.Func<int, double> lin = v => { double s = v / 255.0; return s <= 0.03928 ? s / 12.92 : System.Math.Pow((s + 0.055) / 1.055, 2.4); };
+            return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
+        }
+
         [Fact]
         public void AutoUpdateCheckboxFollowsTheState()
         {
