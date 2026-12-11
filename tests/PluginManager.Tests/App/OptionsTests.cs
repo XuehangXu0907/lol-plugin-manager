@@ -44,6 +44,15 @@ namespace PluginManager.Tests.App
 
         // For the smoke test: a fake Pengu Loader folder is never on, so the guide cannot get past step 2 by itself.
         [Fact]
+        public void AppsDirFlagTakesAValue()
+        {
+            Options o = Options.Parse(new[] { "--apps-dir", @"X:\a" });
+            Assert.Equal(@"X:\a", o.AppsDir);
+            Assert.True(o.NoSelfInstall);
+            Assert.Null(Options.Parse(new[] { "--apps-dir", "--guide" }).AppsDir);
+        }
+
+        [Fact]
         public void GuideStepFlagStartsTheGuideAtThatStep()
         {
             Options o = Options.Parse(new[] { "--guide-step", "Plugins" });

@@ -7,6 +7,9 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 using PluginManager.App;
+using PluginManager.Core;
+using PluginManager.Apps;
+using PluginManager.Catalogs;
 using PluginManager.Model;
 using PluginManager.Pengu;
 using PluginManager.Platform;
@@ -33,6 +36,8 @@ namespace PluginManager.Tests.App
             public string ReleaseDir;
             public Options Options = new Options();
             public AppServices Services;
+            public string AppsDir;
+            public FakeShortcuts Shortcuts = new FakeShortcuts { WriteFiles = true };
 
             public Env(bool withPengu = true, bool localReleases = true)
             {
@@ -57,8 +62,31 @@ namespace PluginManager.Tests.App
                     UsualPenguDirs = new List<string>(),
                     SelfExePath = Path.Combine(Dir.Path, "PluginManager.exe"),
                     WorkDir = Path.Combine(Dir.Path, "work"),
-                    SettingsPath = Path.Combine(Dir.Path, "settings", "settings.json")
+                    SettingsPath = Path.Combine(Dir.Path, "settings", "settings.json"),
+                    Shortcuts = Shortcuts,
+                    // Fake app exes hold their version as text.
+                    ReadExeVersion = p => File.Exists(p) ? File.ReadAllText(p) : null
                 };
+                AppsDir = Path.Combine(Dir.Path, "apps");
+                Services.Apps = new AppLocations
+                {
+                    AppsDir = AppsDir,
+                    StartMenuDir = Path.Combine(AppsDir, "StartMenu"),
+                    StartupDir = Path.Combine(AppsDir, "Startup")
+                };
+            }
+
+            public string AppExe { get { return Path.Combine(AppsDir, "Lobby Buddy", "LobbyBuddy.exe"); } }
+
+            public void AppRelease(string version)
+            {
+                File.WriteAllText(Path.Combine(ReleaseDir, "LobbyBuddy-" + version + ".exe"), version);
+            }
+
+            public void InstallAppFile(string version)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(AppExe));
+                File.WriteAllText(AppExe, version);
             }
 
             public void Dispose() { Dir.Dispose(); }
@@ -753,6 +781,230 @@ namespace PluginManager.Tests.App
                 await c.LoadAsync();
                 await c.ApplyManagerUpdateAsync();
                 Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(e.Services.SelfExePath));
+            }
+        }
+            // ---- Apps ----
+
+        // Gives the app one release: a local file holding "0.2.0", with the given digest.
+        private sealed class StubAppReleases : IReleaseSource
+        {
+            private readonly ReleaseInfo _release;
+
+            public StubAppReleases(string file, string sha256)
+            {
+                SemVer version;
+                SemVer.TryParse("0.2.0", out version);
+                _release = new ReleaseInfo { Version = version, AssetName = "LobbyBuddy.exe", DownloadUrl = file, Sha256 = sha256 };
+            }
+
+            public Task<ReleaseInfo> GetLatestAsync(string repo, string assetPattern)
+            {
+                return Task.FromResult(repo == "XuehangXu0907/lobby-buddy-app" ? _release : null);
+            }
+        }
+
+        private static StubAppReleases StubWith(Env e, string sha256)
+        {
+            string file = Path.Combine(e.Dir.Sub("stub"), "LobbyBuddy.exe");
+            File.WriteAllText(file, "0.2.0");
+            return new StubAppReleases(file, sha256);
+        }
+
+        [Fact]
+        public async Task LoadAsync_ListsAppWithoutPengu()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                e.Release("1.4.0");
+                e.AppRelease("0.2.0");
+                ViewState state = await e.Controller().LoadAsync();
+                AppRow app = Assert.Single(state.AppRows);
+                Assert.Equal(("lobby-buddy-app", AppState.NotInstalled, true), (app.Key, app.State, app.CanInstall));
+                Assert.False(state.CatalogRows.Single().CanInstall);
+            }
+        }
+
+        [Fact]
+        public async Task InstallOrUpdateAppAsync_PlacesExeAndStartMenuShortcut()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                e.AppRelease("0.2.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                bool wasRunning = await c.InstallOrUpdateAppAsync(state.AppRows.Single());
+                Assert.False(wasRunning);
+                Assert.Equal("0.2.0", File.ReadAllText(e.AppExe));
+                Assert.Contains((Path.Combine(e.AppsDir, "StartMenu", "Lobby Buddy.lnk"), e.AppExe), e.Shortcuts.Created);
+                Assert.Empty(Directory.GetFiles(e.Services.WorkDir));
+            }
+        }
+
+        [Fact]
+        public async Task InstallOrUpdateAppAsync_WhileRunning_ReplacesAndReportsRunning()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                e.AppRelease("0.2.0");
+                e.Processes.AllModulePaths["LobbyBuddy"] = new List<string> { e.AppExe };
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                Assert.Equal(AppState.Outdated, state.AppRows.Single().State);
+                Assert.True(await c.InstallOrUpdateAppAsync(state.AppRows.Single()));
+                Assert.Equal("0.2.0", File.ReadAllText(e.AppExe));
+                Assert.Equal("0.1.0", File.ReadAllText(e.AppExe + ".old"));
+            }
+        }
+
+        [Fact]
+        public async Task InstallOrUpdateAppAsync_ChecksumMismatch_LeavesOldVersion()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                e.Services.Releases = StubWith(e, new string('0', 64));
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                await Assert.ThrowsAsync<ChecksumMismatchException>(() => c.InstallOrUpdateAppAsync(state.AppRows.Single()));
+                Assert.Equal("0.1.0", File.ReadAllText(e.AppExe));
+                Assert.False(File.Exists(e.AppExe + ".old"));
+            }
+        }
+
+        [Fact]
+        public async Task InstallOrUpdateAppAsync_NoDigest_ThrowsBeforeDownload()
+        {
+            using (var e = new Env())
+            {
+                e.Services.Releases = StubWith(e, null);
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                AppRow row = state.AppRows.Single();
+                Assert.Equal(AppState.NoChecksum, row.State);
+                e.Http.Requests.Clear();
+                await Assert.ThrowsAsync<MissingChecksumException>(() => c.InstallOrUpdateAppAsync(row));
+                Assert.Empty(e.Http.Requests);
+                Assert.False(Directory.Exists(e.Services.WorkDir) && Directory.GetFiles(e.Services.WorkDir).Length > 0);
+                Assert.False(File.Exists(e.AppExe));
+            }
+        }
+
+        [Fact]
+        public async Task RemoveApp_WhileRunning_Throws_KeepsFiles()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                // It started after the window loaded: the removal looks again.
+                e.Processes.AllModulePaths["LobbyBuddy"] = new List<string> { e.AppExe };
+                var ex = Assert.Throws<AppRunningException>(() => c.RemoveApp(state.AppRows.Single()));
+                Assert.Equal("lobby-buddy-app", ex.App.Id);
+                Assert.Empty(e.Bin.Sent);
+            }
+        }
+
+        [Fact]
+        public async Task RemoveApp_SendsFolderToBin()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                c.RemoveApp(state.AppRows.Single());
+                Assert.Contains(Path.GetDirectoryName(e.AppExe), e.Bin.Sent);
+            }
+        }
+
+        [Fact]
+        public async Task OpenApp_StartsInstalledExe()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                c.OpenApp(state.AppRows.Single());
+                Assert.Equal(new[] { e.AppExe }, e.Processes.Started);
+            }
+        }
+
+        [Fact]
+        public async Task SetAppStartWithWindows_CreatesAndDeletesStartupLink()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                string link = Path.Combine(e.AppsDir, "Startup", "Lobby Buddy.lnk");
+                c.SetAppStartWithWindows(state.AppRows.Single(), true);
+                Assert.True(File.Exists(link));
+                Assert.True(c.RescanApps().Single().Installed.StartWithWindows);
+                c.SetAppStartWithWindows(state.AppRows.Single(), false);
+                Assert.False(File.Exists(link));
+            }
+        }
+
+        [Fact]
+        public async Task RescanApps_SeesTheAppStartAndStop()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                e.AppRelease("0.2.0");
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                Assert.True(state.AppRows.Single().CanOpen);
+                e.Processes.AllModulePaths["LobbyBuddy"] = new List<string> { e.AppExe };
+                AppRow row = c.RescanApps().Single();
+                Assert.False(row.CanOpen);
+                Assert.Equal(AppState.Outdated, row.State);
+                Assert.Same(row, state.AppRows.Single());
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackgroundAsync_UpdatesAppWithoutPengu()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                e.InstallAppFile("0.1.0");
+                e.AppRelease("0.2.0");
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+                Assert.Contains("lobby-buddy-app", report.Updated);
+                Assert.True(report.PenguMissing);
+                Assert.Equal("0.2.0", File.ReadAllText(e.AppExe));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackgroundAsync_SkipsVersionUnknown()
+        {
+            using (var e = new Env(withPengu: false))
+            {
+                e.InstallAppFile("");
+                e.AppRelease("0.2.0");
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+                Assert.Empty(report.Updated);
+                Assert.Equal("", File.ReadAllText(e.AppExe));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateAllAsync_UpdatesApps()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                e.AppRelease("0.2.0");
+                Controller c = e.Controller();
+                await c.LoadAsync();
+                await c.UpdateAllAsync();
+                Assert.Equal("0.2.0", File.ReadAllText(e.AppExe));
             }
         }
     }

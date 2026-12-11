@@ -8,6 +8,9 @@ namespace PluginManager.App
         public string PenguDir { get; set; }
         public string CatalogPath { get; set; }
         public string ReleaseDir { get; set; }
+
+        /// <summary>--apps-dir: apps and their shortcuts go into this folder (tests and the smoke run).</summary>
+        public string AppsDir { get; set; }
         public string ElevatedSetupPath { get; set; }
 
         /// <summary>The pinned SHA-256 the elevated helper checks its own copy of the setup against.</summary>
@@ -77,13 +80,13 @@ namespace PluginManager.App
                     continue;
                 }
                 bool takesValue = Is(flag, "--pengu-dir") || Is(flag, "--catalog") || Is(flag, "--release-dir")
-                    || Is(flag, "--elevated-pengu-setup") || Is(flag, "--sha256") || Is(flag, "--result");
+                    || Is(flag, "--apps-dir") || Is(flag, "--elevated-pengu-setup") || Is(flag, "--sha256") || Is(flag, "--result");
                 if (!takesValue) continue;
 
                 // A test flag always disables self-install, even when its value is missing (a mistyped manual run
                 // must never install itself or resolve to a real Pengu Loader folder).
                 if (Is(flag, "--pengu-dir")) { options.PenguDirGiven = true; options.NoSelfInstall = true; }
-                else if (Is(flag, "--catalog") || Is(flag, "--release-dir")) options.NoSelfInstall = true;
+                else if (Is(flag, "--catalog") || Is(flag, "--release-dir") || Is(flag, "--apps-dir")) options.NoSelfInstall = true;
 
                 // A flag without a value (last argument, or followed by another flag) sets nothing else.
                 if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal)) continue;
@@ -92,6 +95,7 @@ namespace PluginManager.App
                 if (Is(flag, "--pengu-dir")) options.PenguDir = value;
                 else if (Is(flag, "--catalog")) options.CatalogPath = value;
                 else if (Is(flag, "--release-dir")) options.ReleaseDir = value;
+                else if (Is(flag, "--apps-dir")) options.AppsDir = value;
                 else if (Is(flag, "--elevated-pengu-setup")) options.ElevatedSetupPath = value;
                 else if (Is(flag, "--sha256")) options.ElevatedSetupSha256 = value;
                 else options.ResultPath = value;

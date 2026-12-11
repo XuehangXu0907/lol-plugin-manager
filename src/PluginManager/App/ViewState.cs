@@ -15,6 +15,7 @@ namespace PluginManager.App
         public Catalog Catalog { get; set; }
         public List<PluginRow> CatalogRows { get; set; } = new List<PluginRow>();
         public List<PluginRow> OtherRows { get; set; } = new List<PluginRow>();
+        public List<AppRow> AppRows { get; set; } = new List<AppRow>();
         public ReleaseInfo ManagerUpdate { get; set; }
         public bool Offline { get; set; }
         public bool UsedBuiltInCatalog { get; set; }

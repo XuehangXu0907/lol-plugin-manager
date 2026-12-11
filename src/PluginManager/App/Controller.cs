@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Security;
 using System.Threading.Tasks;
+using PluginManager.Apps;
 using PluginManager.Catalogs;
 using PluginManager.Model;
 using PluginManager.Pengu;
@@ -54,8 +55,12 @@ namespace PluginManager.App
             List<InstalledPlugin> installed = Scan(state.PluginsDir);
             Log.Info("Installed plugins: " + installed.Count);
 
+            Dictionary<string, InstalledApp> installedApps = ScanApps(load.Catalog);
+
             Task<ReleaseInfo> managerTask = QueryManagerAsync();
-            ReleaseQuery[] queries = await Task.WhenAll(load.Catalog.Plugins.Select(QueryPluginAsync)).ConfigureAwait(false);
+            IEnumerable<Task<ReleaseQuery>> pluginQueries = load.Catalog.Plugins.Select(p => QueryAsync(p.Id, p.Repo, p.Asset));
+            IEnumerable<Task<ReleaseQuery>> appQueries = load.Catalog.AppsOrEmpty.Select(a => QueryAsync(a.Id, a.Repo, a.Asset));
+            ReleaseQuery[] queries = await Task.WhenAll(pluginQueries.Concat(appQueries)).ConfigureAwait(false);
             state.ManagerUpdate = await managerTask.ConfigureAwait(false);
 
             var latest = new Dictionary<string, ReleaseInfo>(StringComparer.OrdinalIgnoreCase);
@@ -64,11 +69,14 @@ namespace PluginManager.App
                 if (q.Failed) state.Offline = true;
                 if (q.Release != null) latest[q.Id] = q.Release;
             }
+            // Catalog ids are unique across plugins and apps, so one dictionary serves both.
+            state.AppRows = AppListModel.Rows(load.Catalog, installedApps, latest);
 
             bool penguFound = state.Pengu != null;
             state.CatalogRows = PluginListModel.CatalogRows(load.Catalog, installed, latest, penguFound);
             state.OtherRows = PluginListModel.OtherRows(load.Catalog, installed, penguFound);
-            Log.Info("Rows: " + state.CatalogRows.Count + " catalog, " + state.OtherRows.Count + " other; offline = " + state.Offline);
+            Log.Info("Rows: " + state.AppRows.Count + " app, " + state.CatalogRows.Count + " catalog, " + state.OtherRows.Count
+                + " other; offline = " + state.Offline);
             state.AutoUpdate = settings.AutoUpdateOn;
             state.AutoUpdateAvailable = _services.AutoStart != null;
 
@@ -121,20 +129,124 @@ namespace PluginManager.App
             public bool Failed;
         }
 
-        private async Task<ReleaseQuery> QueryPluginAsync(CatalogPlugin plugin)
+        private async Task<ReleaseQuery> QueryAsync(string id, string repo, string asset)
         {
-            var result = new ReleaseQuery { Id = plugin.Id };
+            var result = new ReleaseQuery { Id = id };
             try
             {
-                result.Release = await _services.Releases.GetLatestAsync(plugin.Repo, plugin.Asset).ConfigureAwait(false);
-                Log.Info("Latest " + plugin.Id + ": " + (result.Release == null ? "(none)" : result.Release.Version.ToString()));
+                result.Release = await _services.Releases.GetLatestAsync(repo, asset).ConfigureAwait(false);
+                Log.Info("Latest " + id + ": " + (result.Release == null ? "(none)" : result.Release.Version.ToString()));
             }
             catch (HttpFailureException ex)
             {
                 result.Failed = true;
-                Log.Error("Release query for " + plugin.Id + " failed.", ex);
+                Log.Error("Release query for " + id + " failed.", ex);
             }
             return result;
+        }
+
+        // Each app's exe, read without the network; an update's leftover .old copy goes first when it no longer runs.
+        private Dictionary<string, InstalledApp> ScanApps(Catalog catalog)
+        {
+            var found = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogApp app in catalog.AppsOrEmpty)
+            {
+                try
+                {
+                    AppOps.CleanupOld(AppOps.ExePath(_services.Apps, app));
+                    InstalledApp installed = AppOps.Scan(_services.Apps, app, _services.Processes, _services.ReadExeVersion);
+                    if (installed != null)
+                    {
+                        found[app.Id] = installed;
+                        Log.Info("App " + app.Id + ": version " + (installed.Version ?? "?") + ", running = " + installed.Running);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Log.Error("Could not read app " + app.Id + ".", ex);
+                }
+            }
+            return found;
+        }
+
+        /// <summary>Installs or updates an app. Returns whether it was running: its new version then starts the next
+        /// time it is opened (it is never closed).</summary>
+        public async Task<bool> InstallOrUpdateAppAsync(AppRow row)
+        {
+            CatalogApp app = row.Entry;
+            if (row.Latest == null || string.IsNullOrEmpty(row.Latest.Sha256)) throw new MissingChecksumException(app);
+
+            string exe = AppOps.ExePath(_services.Apps, app);
+            Log.Info("Install app " + app.Id + " " + row.Latest.Version + " into " + exe);
+            string download = null;
+            try
+            {
+                download = await Downloader.FetchAsync(_services.Http, row.Latest, _services.WorkDir).ConfigureAwait(false);
+                Log.Info("Downloaded " + download + "; SHA-256 matches");
+                InstalledApp before = AppOps.Scan(_services.Apps, app, _services.Processes, _services.ReadExeVersion);
+                bool wasRunning = before != null && before.Running;
+                string placed = download;
+                await Task.Run(() => AppOps.Place(placed, exe)).ConfigureAwait(false);
+                AppOps.CreateStartMenuShortcut(_services.Apps, app, _services.Shortcuts);
+                Log.Info("Installed app " + app.Id + " " + row.Latest.Version + (wasRunning ? " (running: new version starts next time)" : ""));
+                return wasRunning;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Install of app " + app.Id + " failed.", ex);
+                throw;
+            }
+            finally
+            {
+                TryDelete(download);
+            }
+        }
+
+        public void OpenApp(AppRow row)
+        {
+            string exe = AppOps.ExePath(_services.Apps, row.Entry);
+            Log.Info("Open app " + row.Entry.Id);
+            _services.Processes.Start(exe);
+        }
+
+        /// <summary>Refused while the app runs: it is looked up again here, since it may have started after the load.</summary>
+        public void RemoveApp(AppRow row)
+        {
+            InstalledApp installed = AppOps.Scan(_services.Apps, row.Entry, _services.Processes, _services.ReadExeVersion);
+            if (installed != null && installed.Running) throw new AppRunningException(row.Entry);
+            Log.Info("Remove app " + row.Entry.Id);
+            AppOps.Remove(_services.Apps, row.Entry, _services.RecycleBin);
+        }
+
+        public void SetAppStartWithWindows(AppRow row, bool on)
+        {
+            Log.Info("App " + row.Entry.Id + ": start with Windows " + (on ? "on" : "off"));
+            AppOps.SetStartWithWindows(_services.Apps, row.Entry, _services.Shortcuts, on);
+        }
+
+        /// <summary>Reads the apps' files and processes again (no network) and rebuilds the rows with the releases
+        /// already known; for when the window is activated.</summary>
+        public List<AppRow> RescanApps()
+        {
+            if (_state.Catalog == null) return _state.AppRows;
+            var latest = new Dictionary<string, ReleaseInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (AppRow row in _state.AppRows)
+                if (row.Latest != null) latest[row.Key] = row.Latest;
+            var installed = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
+            foreach (CatalogApp app in _state.Catalog.AppsOrEmpty)
+            {
+                try
+                {
+                    InstalledApp found = AppOps.Scan(_services.Apps, app, _services.Processes, _services.ReadExeVersion);
+                    if (found != null) installed[app.Id] = found;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Log.Error("Could not read app " + app.Id + ".", ex);
+                }
+            }
+            _state.AppRows = AppListModel.Rows(_state.Catalog, installed, latest);
+            return _state.AppRows;
         }
 
         // A failed or unusable self-update check is only logged: it never makes the manager "offline".
@@ -196,6 +308,8 @@ namespace PluginManager.App
         // One after another; stops at the first error, which passes through.
         public async Task UpdateAllAsync()
         {
+            foreach (AppRow app in AppListModel.Updatable(_state.AppRows))
+                await InstallOrUpdateAppAsync(app).ConfigureAwait(false);
             foreach (PluginRow row in PluginListModel.Updatable(_state.CatalogRows.Concat(_state.OtherRows)))
                 await InstallOrUpdateAsync(row).ConfigureAwait(false);
         }
@@ -206,13 +320,30 @@ namespace PluginManager.App
         {
             var report = new BackgroundReport();
             ViewState state = await LoadAsync().ConfigureAwait(false);
+            report.RetrySoon = state.Offline;
+
+            // Apps need no Pengu Loader. A running app is updated too: its new version starts next time.
+            foreach (AppRow app in AppListModel.Updatable(state.AppRows))
+            {
+                try
+                {
+                    await InstallOrUpdateAppAsync(app).ConfigureAwait(false);
+                    report.Updated.Add(app.Key);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Background: update of app " + app.Key + " failed; retrying at the next check.", ex);
+                    report.Failed.Add(app.Key);
+                    if (ex is HttpFailureException || ex is IOException) report.RetrySoon = true;
+                }
+            }
+
             if (state.PluginsDir == null)
             {
                 report.PenguMissing = true;
-                Log.Info("Background: Pengu Loader not found; nothing to update.");
+                Log.Info("Background: Pengu Loader not found; no plugins to update.");
                 return report;
             }
-            report.RetrySoon = state.Offline;
 
             foreach (PluginRow row in PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)))
             {
