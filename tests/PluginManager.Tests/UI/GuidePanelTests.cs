@@ -282,6 +282,21 @@ namespace PluginManager.Tests.UI
             }
         }
 
+        // The switch paints its own background: inside a transparent row it showed ghosts of the text above it.
+        [Fact]
+        public void Done_AppSwitchPaintsOnTheCardColour()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false, AppState.Current), GuideStep.Done))
+                Assert.Equal(Theme.Panel, Named<CheckBox>(panel, "guide-autostart:lobby-buddy-app").BackColor);
+        }
+
+        [Fact]
+        public void Done_AppOnlyBodyDoesNotRepeatTheTitle()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false, AppState.Current), GuideStep.Done))
+                Assert.DoesNotContain(Named<Label>(panel, "guide-title").Text, Named<Label>(panel, "guide-body").Text);
+        }
+
         // The window disables all its content while it reloads, and the guide is rendered during that reload.
         [Fact]
         public void ChooseStepIsReadyWhenRenderedWhileTheWindowIsBusy()

@@ -54,7 +54,7 @@ namespace PluginManager.UI
             { "guide.install.body", new[] { "下面这些会装到这台电脑上。", "These will be installed on this computer." } },
             { "guide.install.needsPengu", new[] { "需要先装好并开启 Pengu Loader", "Needs Pengu Loader installed and on first" } },
             { "guide.done.app", new[] { "{0} 已装好，开始菜单里也能找到它。", "{0} is installed. You can also find it in the Start menu." } },
-            { "guide.done.body.apps", new[] { "装好了。下面可以直接打开，也可以设成开机启动。", "All set. Open it below, or let it start with Windows." } },
+            { "guide.done.body.apps", new[] { "可以直接在下面打开，也可以设成开机启动。", "Open it below, or let it start with Windows." } },
             { "guide.plugin.installed", new[] { "\u2713 已安装 {0}", "\u2713 Installed {0}" } },
             { "guide.plugin.failed", new[] { "没有装上：{0}", "Not installed: {0}" } },
             { "guide.done.title", new[] { "准备就绪", "All set" } },

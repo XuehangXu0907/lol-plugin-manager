@@ -658,7 +658,8 @@ namespace PluginManager.UI
             line.Controls.Add(text, 1, 0);
             _wrapping.Add(new KeyValuePair<Label, int>(text, emblem.Width + emblem.Margin.Horizontal));
 
-            var controls = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = Color.Transparent };
+            // No transparent back colour: the switch fills itself with the colour it inherits.
+            var controls = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             if (row.CanOpen)
             {
                 var open = new ThemedButton { Name = "guide-open:" + key, Text = Strings.Get("app.open"), Kind = ButtonKind.Plain, MinimumSize = PxSize(72, 30), Margin = Pad(0, 0, 12, 0) };
