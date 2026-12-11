@@ -237,6 +237,8 @@ namespace PluginManager.App
             {
                 try
                 {
+                    // An old copy that has stopped running goes, so the row no longer says the old version runs.
+                    AppOps.CleanupOld(AppOps.ExePath(_services.Apps, app));
                     InstalledApp found = AppOps.Scan(_services.Apps, app, _services.Processes, _services.ReadExeVersion);
                     if (found != null) installed[app.Id] = found;
                 }
@@ -323,6 +325,14 @@ namespace PluginManager.App
             report.RetrySoon = state.Offline;
 
             // Apps need no Pengu Loader. A running app is updated too: its new version starts next time.
+            foreach (AppRow app in state.AppRows)
+            {
+                if (app.Installed == null) continue;
+                if (app.State == AppState.NoChecksum)
+                    Log.Info("App " + app.Key + " is not updated: its release " + (app.Latest == null ? "?" : app.Latest.Version.ToString()) + " has no SHA-256 checksum.");
+                else if (app.State == AppState.VersionUnknown)
+                    Log.Info("App " + app.Key + " is not updated: the installed version cannot be read; Update in the window replaces it.");
+            }
             foreach (AppRow app in AppListModel.Updatable(state.AppRows))
             {
                 try

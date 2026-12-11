@@ -28,6 +28,22 @@ namespace PluginManager.Model
         }
 
         /// <summary>What "Update all" and the background check update: never an app whose version cannot be read.</summary>
+        /// <summary>What the Apps section shows of these rows, as one text: equal texts render the same.</summary>
+        public static string Signature(IEnumerable<AppRow> rows)
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (AppRow row in rows ?? Enumerable.Empty<AppRow>())
+            {
+                InstalledApp i = row.Installed;
+                text.Append(row.Key).Append('|').Append(row.State).Append('|')
+                    .Append(i == null ? "-" : (i.Version ?? "?") + "|" + i.Running + "|" + i.RestartPending + "|" + i.StartWithWindows)
+                    .Append('|').Append(row.Latest == null ? "-" : row.Latest.Version.ToString())
+                    .Append('|').Append(row.CanInstall).Append(row.CanUpdate).Append(row.CanOpen).Append(row.CanRemove)
+                    .Append(row.CanSetStartWithWindows).Append('\n');
+            }
+            return text.ToString();
+        }
+
         public static List<AppRow> Updatable(IEnumerable<AppRow> rows)
         {
             return rows.Where(r => r.State == AppState.Outdated).ToList();

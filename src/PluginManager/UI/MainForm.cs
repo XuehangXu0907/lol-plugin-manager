@@ -303,9 +303,13 @@ namespace PluginManager.UI
 
         // ---- Rendering ----
 
+        // What the Apps section showed at the last render (AppListModel.Signature).
+        private string _shownApps;
+
         internal void Render(ViewState state)
         {
             _state = state;
+            _shownApps = AppListModel.Signature(state.AppRows);
             // Nothing is drawn while the cards are rebuilt; one repaint at the end instead of a flicker per control.
             bool frozen = IsHandleCreated && _root.Visible;
             if (frozen) SendMessage(_root.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
@@ -847,12 +851,19 @@ namespace PluginManager.UI
             try
             {
                 _controller.RescanApps();
-                Render(_state);
+                ShowRescannedApps();
             }
             catch (Exception ex)
             {
                 Log.Error("Could not look at the apps again.", ex);
             }
+        }
+
+        // A render replaces every button: on activation the click that activated the window would land on a
+        // disposed one. So the list is rebuilt only when an app row shows something else.
+        internal void ShowRescannedApps()
+        {
+            if (_state != null && AppListModel.Signature(_state.AppRows) != _shownApps) Render(_state);
         }
 
         private async Task InstallPenguAsync()

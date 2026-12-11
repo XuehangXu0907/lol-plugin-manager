@@ -222,6 +222,40 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
+        public void AppVersionText_SaysWhenTheRunningCopyIsTheOldVersion()
+        {
+            AppRow row = AppRowFor(AppState.Current, "0.2.0", running: true);
+            row.Installed.RestartPending = true;
+            Assert.Equal(Strings.Format("plugin.current", "0.2.0") + " · " + Strings.Get("app.running.old"), AppRowView.VersionText(row));
+            Assert.Contains(AppRowView.VersionChips(row), c => c.Text == Strings.Get("app.running.old"));
+            Assert.DoesNotContain(AppRowView.VersionChips(row), c => c.Text == Strings.Get("app.running"));
+            Strings.UseLanguage("zh");
+            try { Assert.Contains("下次打开", Strings.Get("app.running.old")); }
+            finally { Strings.UseLanguage("en"); }
+            Assert.Contains("next time", Strings.Get("app.running.old"));
+        }
+
+        // Activating the window looks at the apps again. Rebuilding the list would drop the click that activated the
+        // window (its button is replaced under the mouse), so the list is rebuilt only when an app row changed.
+        [Fact]
+        public void ActivationRebuildsTheListOnlyWhenAnAppChanged()
+        {
+            ViewState state = StateWithRows();
+            state.AppRows.Add(AppRowFor(AppState.Current, "0.2.0"));
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(state);
+                Control open = All(form).Single(c => c.Name == "app-open:lobby-buddy-app");
+                form.ShowRescannedApps();
+                Assert.Same(open, All(form).Single(c => c.Name == "app-open:lobby-buddy-app"));
+
+                state.AppRows[0] = AppRowFor(AppState.Current, "0.2.0", running: true);
+                form.ShowRescannedApps();
+                Assert.DoesNotContain(All(form), c => c.Name == "app-open:lobby-buddy-app");
+            }
+        }
+
+        [Fact]
         public void AppVersionText()
         {
             Assert.Equal("0.1.0 → 0.2.0", AppRowView.VersionText(AppRowFor(AppState.Outdated)));

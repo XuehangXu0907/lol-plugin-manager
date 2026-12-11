@@ -11,6 +11,9 @@ namespace PluginManager.Apps
         /// <summary>A process runs from the exe, or from the .old copy an update left behind.</summary>
         public bool Running { get; set; }
 
+        /// <summary>The copy that runs is the version from before the last update (an old copy is still there).</summary>
+        public bool RestartPending { get; set; }
+
         /// <summary>The Startup folder has the app's shortcut.</summary>
         public bool StartWithWindows { get; set; }
     }

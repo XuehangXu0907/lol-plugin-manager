@@ -80,6 +80,7 @@ namespace PluginManager.UI
             { "apps", new[] { "应用", "Apps" } },
             { "app.open", new[] { "打开", "Open" } },
             { "app.running", new[] { "运行中", "Running" } },
+            { "app.running.old", new[] { "运行中的是旧版本，下次打开时用新版本", "The old version is running; the new one starts next time you open it" } },
             { "app.autostart", new[] { "开机启动", "Start with Windows" } },
             { "app.nochecksum", new[] { "这个版本没有校验码，不能安装", "This version has no checksum and cannot be installed" } },
             { "app.updated.restart", new[] { "{0} 已更新，下次打开时生效。", "{0} is updated. The new version starts the next time you open it." } },

@@ -857,6 +857,34 @@ namespace PluginManager.Tests.App
             }
         }
 
+        // Two updates in one Windows session: the copy from before the first one still runs from .old.
+        [Fact]
+        public async Task InstallOrUpdateAppAsync_SecondUpdateWhileOldCopyRuns_Succeeds()
+        {
+            using (var e = new Env())
+            {
+                e.InstallAppFile("0.1.0");
+                string old = e.AppExe + ".old";
+                File.WriteAllText(old, "0.0.9");
+                File.SetAttributes(old, FileAttributes.ReadOnly); // access denied on delete, as for a running exe
+                try
+                {
+                    e.AppRelease("0.2.0");
+                    e.Processes.AllModulePaths["LobbyBuddy"] = new List<string> { e.AppExe };
+                    Controller c = e.Controller();
+                    ViewState state = await c.LoadAsync();
+                    Assert.True(await c.InstallOrUpdateAppAsync(state.AppRows.Single()));
+                    Assert.Equal("0.2.0", File.ReadAllText(e.AppExe));
+                    Assert.Equal("0.1.0", File.ReadAllText(e.AppExe + ".old2"));
+
+                    AppRow row = (await c.LoadAsync()).AppRows.Single();
+                    Assert.Equal(AppState.Current, row.State);
+                    Assert.True(row.Installed.RestartPending);
+                }
+                finally { File.SetAttributes(old, FileAttributes.Normal); }
+            }
+        }
+
         [Fact]
         public async Task InstallOrUpdateAppAsync_ChecksumMismatch_LeavesOldVersion()
         {
@@ -978,6 +1006,31 @@ namespace PluginManager.Tests.App
                 Assert.Contains("lobby-buddy-app", report.Updated);
                 Assert.True(report.PenguMissing);
                 Assert.Equal("0.2.0", File.ReadAllText(e.AppExe));
+            }
+        }
+
+        // The spec: the background check skips a release without a checksum "and logs why".
+        [Fact]
+        public async Task UpdateInBackgroundAsync_LogsWhyAnAppIsSkipped()
+        {
+            using (var logs = new TempDir())
+            {
+                Log.Init(logs.Path, "background.log");
+                using (var e = new Env(withPengu: false))
+                {
+                    e.InstallAppFile("0.1.0");
+                    e.Services.Releases = StubWith(e, null);
+                    await e.Controller().UpdateInBackgroundAsync();
+                }
+                using (var e = new Env(withPengu: false))
+                {
+                    e.InstallAppFile("");
+                    e.AppRelease("0.2.0");
+                    await e.Controller().UpdateInBackgroundAsync();
+                }
+                string text = File.ReadAllText(Path.Combine(logs.Path, "background.log"));
+                Assert.Contains("App lobby-buddy-app is not updated: its release 0.2.0 has no SHA-256 checksum.", text);
+                Assert.Contains("App lobby-buddy-app is not updated: the installed version cannot be read; Update in the window replaces it.", text);
             }
         }
 

@@ -142,7 +142,7 @@ namespace PluginManager.UI
                         chips.Add((installed == null ? Strings.Get("plugin.unknown") : Strings.Format("plugin.installed.chip", installed), false));
                     break;
             }
-            if (row.Installed != null && row.Installed.Running) chips.Add((Strings.Get("app.running"), false));
+            if (row.Installed != null && row.Installed.Running) chips.Add((RunningText(row.Installed), false));
             return chips;
         }
 
@@ -173,8 +173,13 @@ namespace PluginManager.UI
                     break;
             }
             if (row.Installed != null && row.Installed.Running)
-                text = text.Length == 0 ? Strings.Get("app.running") : text + " · " + Strings.Get("app.running");
+                text = text.Length == 0 ? RunningText(row.Installed) : text + " · " + RunningText(row.Installed);
             return text;
+        }
+
+        private static string RunningText(PluginManager.Apps.InstalledApp installed)
+        {
+            return Strings.Get(installed.RestartPending ? "app.running.old" : "app.running");
         }
 
         private void AddButton(string action, string text, ButtonKind kind)

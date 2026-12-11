@@ -14,8 +14,9 @@ namespace PluginManager.Platform
         private static readonly TimeSpan StringTimeout = TimeSpan.FromSeconds(15);
         private static readonly HttpClient Client;
 
-        // The whole download, headers and body, must finish within this time.
-        private readonly TimeSpan _downloadTimeout;
+        // A download fails when no data arrives for this long. There is no limit on the whole download: an app exe is
+        // about 80 MB, which takes many minutes on a slow line.
+        private readonly TimeSpan _stallTimeout;
 
         static HttpClientHttp()
         {
@@ -24,11 +25,11 @@ namespace PluginManager.Platform
             Client.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.UserAgent);
         }
 
-        public HttpClientHttp() : this(TimeSpan.FromMinutes(5)) { }
+        public HttpClientHttp() : this(TimeSpan.FromSeconds(60)) { }
 
-        internal HttpClientHttp(TimeSpan downloadTimeout)
+        internal HttpClientHttp(TimeSpan stallTimeout)
         {
-            _downloadTimeout = downloadTimeout;
+            _stallTimeout = stallTimeout;
         }
 
         public async Task<string> GetStringAsync(string url)
@@ -52,7 +53,7 @@ namespace PluginManager.Platform
         public async Task DownloadAsync(string url, string destinationPath)
         {
             string part = destinationPath + ".part";
-            using (var cts = new CancellationTokenSource(_downloadTimeout))
+            using (var cts = new CancellationTokenSource(_stallTimeout))
             {
                 try
                 {
@@ -65,10 +66,17 @@ namespace PluginManager.Platform
                         using (Stream source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                         using (var target = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
                         // On .NET Framework the token is only checked between reads: a stalled read would wait
-                        // forever. Closing the response at the deadline breaks the read that is waiting.
+                        // forever. Closing the response when the timer fires breaks the read that is waiting.
                         using (cts.Token.Register(() => { source.Dispose(); response.Dispose(); }))
                         {
-                            await source.CopyToAsync(target, 81920, cts.Token).ConfigureAwait(false);
+                            cts.CancelAfter(_stallTimeout);
+                            var buffer = new byte[81920];
+                            int read;
+                            while ((read = await source.ReadAsync(buffer, 0, buffer.Length, cts.Token).ConfigureAwait(false)) > 0)
+                            {
+                                await target.WriteAsync(buffer, 0, read, cts.Token).ConfigureAwait(false);
+                                cts.CancelAfter(_stallTimeout); // data came: the timer starts again
+                            }
                             // A closed stream may also just end early: never keep a cut-off file.
                             cts.Token.ThrowIfCancellationRequested();
                         }
@@ -79,7 +87,7 @@ namespace PluginManager.Platform
                 catch (Exception ex) when (cts.IsCancellationRequested && (IsNetworkError(ex) || ex is ObjectDisposedException))
                 {
                     TryDelete(part);
-                    throw new HttpFailureException(0, "Download timed out after " + _downloadTimeout.TotalSeconds + " s for " + url + ".", ex);
+                    throw new HttpFailureException(0, "Download timed out: no data for " + _stallTimeout.TotalSeconds + " s from " + url + ".", ex);
                 }
                 catch (Exception ex) when (IsNetworkError(ex) || ex is UnauthorizedAccessException)
                 {

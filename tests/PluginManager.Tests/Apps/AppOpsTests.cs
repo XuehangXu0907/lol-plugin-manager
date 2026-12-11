@@ -96,22 +96,74 @@ namespace PluginManager.Tests.Apps
             }
         }
 
-        // The copy that ran before the last update still runs from the .old file, so it cannot be deleted.
+        // A running exe cannot be deleted: File.Delete says access denied, as it does for a read-only file.
+        private static void StillRunning(string path)
+        {
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+        }
+
+        private static void Exited(string path)
+        {
+            if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+        }
+
+        // The copy from before the last update still runs from .old: the update takes the next free .old name.
         [Fact]
-        public void Place_WhenOldCopyIsLocked_KeepsCurrentExe()
+        public void Place_WhenOldCopyStillRuns_UsesAnotherOldName()
         {
             using (var e = new Env())
             {
                 e.Installed("0.2.0");
                 File.WriteAllText(e.Exe + ".old", "0.1.0");
-                string download = e.Download("0.3.0");
-                using (new FileStream(e.Exe + ".old", FileMode.Open, FileAccess.Read, FileShare.None))
+                StillRunning(e.Exe + ".old");
+                try
                 {
-                    Assert.ThrowsAny<IOException>(() => AppOps.Place(download, e.Exe));
+                    AppOps.Place(e.Download("0.3.0"), e.Exe);
+                    Assert.Equal("0.3.0", File.ReadAllText(e.Exe));
+                    Assert.Equal("0.1.0", File.ReadAllText(e.Exe + ".old"));
+                    Assert.Equal("0.2.0", File.ReadAllText(e.Exe + ".old2"));
                 }
-                Assert.Equal("0.2.0", File.ReadAllText(e.Exe));
-                Assert.Equal(new[] { "LobbyBuddy.exe", "LobbyBuddy.exe.old" },
-                    SortedNames(Path.GetDirectoryName(e.Exe)));
+                finally { Exited(e.Exe + ".old"); }
+            }
+        }
+
+        [Fact]
+        public void CleanupOld_DeletesEveryOldCopyThatNoLongerRuns()
+        {
+            using (var e = new Env())
+            {
+                e.Installed("0.3.0");
+                File.WriteAllText(e.Exe + ".old", "0.1.0");
+                File.WriteAllText(e.Exe + ".old2", "0.2.0");
+                StillRunning(e.Exe + ".old");
+                try
+                {
+                    AppOps.CleanupOld(e.Exe);
+                    Assert.Equal(new[] { "LobbyBuddy.exe", "LobbyBuddy.exe.old" }, SortedNames(Path.GetDirectoryName(e.Exe)));
+                }
+                finally { Exited(e.Exe + ".old"); }
+            }
+        }
+
+        // A process started from a copy that was renamed afterwards still reports the exe's own path. An old copy
+        // that cleanup could not delete therefore means the copy that runs is the old version.
+        [Fact]
+        public void Scan_RunningWithAnOldCopyLeft_IsRestartPending()
+        {
+            using (var e = new Env())
+            {
+                e.Installed("0.2.0");
+                e.Processes.AllModulePaths["LobbyBuddy"] = new List<string> { e.Exe };
+                Assert.False(AppOps.Scan(e.Loc, App, e.Processes, ReadText).RestartPending);
+
+                File.WriteAllText(e.Exe + ".old2", "0.1.0");
+                InstalledApp app = AppOps.Scan(e.Loc, App, e.Processes, ReadText);
+                Assert.True(app.Running && app.RestartPending);
+                e.Processes.AllModulePaths["LobbyBuddy"] = new List<string> { e.Exe + ".old2" };
+                Assert.True(AppOps.Scan(e.Loc, App, e.Processes, ReadText).Running);
+
+                e.Processes.AllModulePaths["LobbyBuddy"] = new List<string>();
+                Assert.False(AppOps.Scan(e.Loc, App, e.Processes, ReadText).RestartPending);
             }
         }
 
