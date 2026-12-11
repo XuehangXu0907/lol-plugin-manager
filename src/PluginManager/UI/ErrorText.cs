@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using PluginManager.App;
+using PluginManager.Apps;
 using PluginManager.Platform;
 using PluginManager.Plugins;
 using PluginManager.Releases;
@@ -15,6 +16,9 @@ namespace PluginManager.UI
         public static string For(Exception ex)
         {
             if (ex is PluginBusyException) return Strings.Get("error.busy");
+            var running = ex as AppRunningException;
+            if (running != null) return Strings.Format("app.remove.running", running.App.NameFor(Strings.Lang));
+            if (ex is MissingChecksumException) return Strings.Get("app.nochecksum");
             var admin = ex as NeedsAdminException;
             if (admin != null) return Strings.Format("error.admin", admin.Path);
             var linked = ex as LinkedPluginException;

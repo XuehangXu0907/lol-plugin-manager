@@ -25,6 +25,20 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
+        public void ErrorTextForAppRunningAndMissingChecksum()
+        {
+            var app = new PluginManager.Catalogs.CatalogApp
+            {
+                Id = "lobby-buddy-app",
+                Name = new System.Collections.Generic.Dictionary<string, string> { { "en", "Lobby Buddy app" }, { "zh", "开黑助手独立版" } }
+            };
+            Assert.Equal(Strings.Format("app.remove.running", app.NameFor(Strings.Lang)),
+                ErrorText.For(new PluginManager.Apps.AppRunningException(app)));
+            Assert.Equal(Strings.Get("app.nochecksum"), ErrorText.For(new PluginManager.Apps.MissingChecksumException(app)));
+            Assert.NotEqual("app.remove.running", Strings.Get("app.remove.running"));
+        }
+
+        [Fact]
         public void AnythingElseIsUnexpected()
         {
             Assert.Equal(Strings.Format("error.unexpected", "boom"), ErrorText.For(new InvalidOperationException("boom")));

@@ -324,8 +324,18 @@ namespace PluginManager.UI
 
                 _list.SuspendLayout();
                 ControlCleanup.ClearAndDispose(_list.Controls);
+                if (state.AppRows.Count > 0)
+                {
+                    _list.Controls.Add(new SectionHeader { Name = "apps-header", Text = Strings.Get("apps") + "  " + state.AppRows.Count });
+                    foreach (AppRow app in state.AppRows) AddAppRow(app);
+                }
                 if (state.CatalogRows.Count > 0)
-                    _list.Controls.Add(new SectionHeader { Name = "plugins-header", Text = Strings.Get("plugins") + "  " + state.CatalogRows.Count });
+                {
+                    // Without Pengu Loader the plugins cannot be installed yet; the header says why.
+                    string plugins = Strings.Get("plugins") + "  " + state.CatalogRows.Count;
+                    if (state.Pengu == null) plugins += "  ·  " + Strings.Get("plugins.needsPengu");
+                    _list.Controls.Add(new SectionHeader { Name = "plugins-header", Text = plugins });
+                }
                 foreach (PluginRow row in state.CatalogRows) AddRow(row, false);
                 if (state.OtherRows.Count > 0)
                 {
@@ -335,7 +345,8 @@ namespace PluginManager.UI
                 _list.ResumeLayout();
                 ApplyRowWidths();
 
-                _updateAll.Enabled = PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)).Count > 0;
+                _updateAll.Enabled = PluginListModel.Updatable(state.CatalogRows.Concat(state.OtherRows)).Count > 0
+                    || AppListModel.Updatable(state.AppRows).Count > 0;
                 _rendering = true;
                 _autoUpdate.Checked = state.AutoUpdate;
                 _autoUpdate.Enabled = state.AutoUpdateAvailable;
@@ -427,6 +438,13 @@ namespace PluginManager.UI
             _list.Controls.Add(view);
         }
 
+        private void AddAppRow(AppRow row)
+        {
+            var view = new AppRowView(row, _bold);
+            view.ActionRequested += (action, r) => Fire(() => RunAppActionAsync(action, r));
+            _list.Controls.Add(view);
+        }
+
         // Cards always leave room for a scroll bar, so a long list never gets a horizontal one. Measured from the
         // list's outer width: its client width shrinks when the vertical bar appears, which would resize the cards.
         private void ApplyRowWidths()
@@ -436,6 +454,8 @@ namespace PluginManager.UI
             {
                 var view = c as PluginRowView;
                 if (view != null) view.ApplyWidth(width);
+                var app = c as AppRowView;
+                if (app != null) app.ApplyWidth(width);
                 var header = c as SectionHeader;
                 if (header != null) header.ApplyWidth(width);
             }
@@ -752,6 +772,47 @@ namespace PluginManager.UI
                     return Task.Run(() => _controller.Remove(row));
                 default:
                     return Task.FromResult(0);
+            }
+        }
+
+        private async Task RunAppActionAsync(string action, AppRow row)
+        {
+            string name = row.DisplayName(Strings.Lang);
+            switch (action)
+            {
+                case "install":
+                case "update":
+                    // A running app keeps running; it says when the new version starts.
+                    if (await _controller.InstallOrUpdateAppAsync(row))
+                        _afterReload = () => Strings.Format("app.updated.restart", name);
+                    break;
+                case "open":
+                    _controller.OpenApp(row);
+                    break;
+                case "remove":
+                    if (!Confirm(Strings.Format("app.remove.confirm", name))) return;
+                    await Task.Run(() => _controller.RemoveApp(row));
+                    break;
+                case "autostart-on":
+                case "autostart-off":
+                    _controller.SetAppStartWithWindows(row, action == "autostart-on");
+                    break;
+            }
+        }
+
+        // An app may have started or exited while the window was in the background: its row follows (no network).
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            if (_controller == null || _busy || _closing || _guide != null || _state == null || _state.AppRows.Count == 0) return;
+            try
+            {
+                _controller.RescanApps();
+                Render(_state);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not look at the apps again.", ex);
             }
         }
 

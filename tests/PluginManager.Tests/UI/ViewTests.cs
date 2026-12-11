@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using PluginManager.App;
+using PluginManager.Apps;
 using PluginManager.Catalogs;
 using PluginManager.Model;
 using PluginManager.Pengu;
@@ -160,6 +161,105 @@ namespace PluginManager.Tests.UI
             Assert.Single(All(panel).OfType<LinkLabel>());
         }
 
+        private static AppRow AppRowFor(AppState state, string installed = "0.1.0", bool running = false)
+        {
+            PluginManager.Core.SemVer latest;
+            PluginManager.Core.SemVer.TryParse("0.2.0", out latest);
+            bool isInstalled = state != AppState.NotInstalled;
+            return new AppRow
+            {
+                Entry = new CatalogApp
+                {
+                    Id = "lobby-buddy-app",
+                    Name = new Dictionary<string, string> { { "en", "Lobby Buddy app" }, { "zh", "开黑助手独立版" } },
+                    Description = new Dictionary<string, string>
+                    {
+                        { "en", "Augment tier labels in game, and lobby tools without Pengu Loader." },
+                        { "zh", "游戏内海克斯等级标签，以及不需要 Pengu Loader 的开黑工具。" }
+                    },
+                    Folder = "Lobby Buddy",
+                    Asset = "LobbyBuddy.exe"
+                },
+                Installed = isInstalled ? new InstalledApp { ExePath = @"X:\LobbyBuddy.exe", Version = installed, Running = running } : null,
+                Latest = new PluginManager.Releases.ReleaseInfo { Version = latest, Sha256 = new string('a', 64) },
+                State = state,
+                CanInstall = state == AppState.NotInstalled,
+                CanUpdate = state == AppState.Outdated || state == AppState.VersionUnknown,
+                CanOpen = isInstalled && !running,
+                CanRemove = isInstalled,
+                CanSetStartWithWindows = isInstalled
+            };
+        }
+
+        [Fact]
+        public void AppRowShowsOnlyAllowedButtons()
+        {
+            var font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+            using (var view = new AppRowView(AppRowFor(AppState.Outdated), font))
+            {
+                Assert.Equal(new[] { "app-update:lobby-buddy-app", "app-open:lobby-buddy-app", "app-remove:lobby-buddy-app" }, ButtonNames(view));
+                Assert.Single(All(view).OfType<ToggleSwitch>(), t => t.Name == "app-autostart:lobby-buddy-app");
+                Assert.Single(All(view), c => c.Name == "app-version:lobby-buddy-app");
+            }
+            using (var view = new AppRowView(AppRowFor(AppState.Current, "0.2.0", running: true), font))
+                Assert.Equal(new[] { "app-remove:lobby-buddy-app" }, ButtonNames(view));
+            using (var view = new AppRowView(AppRowFor(AppState.NotInstalled), font))
+            {
+                Assert.Equal(new[] { "app-install:lobby-buddy-app" }, ButtonNames(view));
+                Assert.Empty(All(view).OfType<ToggleSwitch>());
+            }
+        }
+
+        [Fact]
+        public void AppVersionText()
+        {
+            Assert.Equal("0.1.0 → 0.2.0", AppRowView.VersionText(AppRowFor(AppState.Outdated)));
+            Assert.Equal(Strings.Format("plugin.current", "0.2.0"), AppRowView.VersionText(AppRowFor(AppState.Current, "0.2.0")));
+            Assert.Equal(Strings.Format("plugin.outdated", Strings.Get("plugin.unknown"), "0.2.0"),
+                AppRowView.VersionText(AppRowFor(AppState.VersionUnknown, null)));
+            Assert.Equal(Strings.Get("app.nochecksum"), AppRowView.VersionText(AppRowFor(AppState.NoChecksum)));
+            Assert.Equal(Strings.Format("plugin.installed.chip", "0.1.0"), AppRowView.VersionText(AppRowFor(AppState.Unknown)));
+            Assert.Equal(Strings.Format("plugin.current", "0.2.0") + " · " + Strings.Get("app.running"),
+                AppRowView.VersionText(AppRowFor(AppState.Current, "0.2.0", running: true)));
+        }
+
+        [Fact]
+        public void MainFormListsAppsAbovePlugins()
+        {
+            ViewState state = StateWithRows();
+            state.AppRows.Add(AppRowFor(AppState.Outdated));
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(state);
+                List<string> names = All(form).Single(c => c.Name == "plugin-list").Controls.Cast<Control>().Select(c => c.Name).ToList();
+                int apps = names.IndexOf("apps-header"), app = names.IndexOf("app:lobby-buddy-app"), plugins = names.IndexOf("plugins-header");
+                Assert.True(apps >= 0 && apps < app && app < plugins, string.Join(", ", names));
+                Assert.Equal("Apps  1", All(form).Single(c => c.Name == "apps-header").Text);
+            }
+        }
+
+        [Fact]
+        public void NoAppsSectionWithoutApps()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithRows());
+                Assert.DoesNotContain(All(form), c => c.Name == "apps-header");
+            }
+        }
+
+        [Fact]
+        public void PluginsHeaderSaysNeedsPenguWhenMissing()
+        {
+            using (var form = new MainForm(null, new Options()))
+            {
+                form.Render(StateWithoutPengu());
+                Assert.Contains(Strings.Get("plugins.needsPengu"), All(form).Single(c => c.Name == "plugins-header").Text);
+                form.Render(StateWithRows());
+                Assert.DoesNotContain(Strings.Get("plugins.needsPengu"), All(form).Single(c => c.Name == "plugins-header").Text);
+            }
+        }
+
         private static ViewState StateWithRows()
         {
             var state = new ViewState
@@ -241,7 +341,10 @@ namespace PluginManager.Tests.UI
             {
                 ViewState found = StateWithRows();
                 WithDescription(found.CatalogRows[0]);
-                foreach (ViewState state in new[] { found, StateWithoutPengu() })
+                found.AppRows.Add(AppRowFor(AppState.Outdated));
+                ViewState missing = StateWithoutPengu();
+                missing.AppRows.Add(AppRowFor(AppState.NotInstalled));
+                foreach (ViewState state in new[] { found, missing })
                 {
                     using (var form = new MainForm(null, new Options(), 18F))
                     {
