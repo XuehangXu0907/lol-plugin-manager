@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using System.Threading.Tasks;
 using PluginManager.App;
 using PluginManager.Model;
@@ -511,6 +512,81 @@ namespace PluginManager.Tests.App
                 Assert.True(report.PenguMissing);
                 Assert.Empty(report.Updated);
                 Assert.Empty(report.Failed);
+            }
+        }
+
+        private const string RatesUrl = "https://github.com/XuehangXu0907/lobby-buddy-data/releases/download/data/winrates.json";
+        private const string Rates = "{\"champions\":{\"1\":{\"win\":50.5,\"pick\":1.2}}}";
+
+        [Fact]
+        public async Task UpdateInBackground_WritesTheRatesIntoTheUpdatedPlugin()
+        {
+            using (var e = new Env())
+            {
+                e.InstalledRoomShuffle("1.3.0");
+                e.Release("1.4.0");
+                e.Http.Files[RatesUrl] = Encoding.UTF8.GetBytes(Rates);
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+
+                Assert.Equal(new[] { "lobby-buddy" }, report.Updated);
+                Assert.Equal(Rates, File.ReadAllText(Path.Combine(e.PluginsDir, "lobby-buddy", "winrates.json")));
+                Assert.Single(e.Http.Requests, RatesUrl);
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackground_UpToDatePluginStillGetsTheRates_AndAFailureOnlyLogs()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                string folder = Path.Combine(e.PluginsDir, "lobby-buddy");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "index.js_"), "export const VERSION = '1.4.0'");  // turned off
+                e.Http.Files[RatesUrl] = Encoding.UTF8.GetBytes(Rates);
+
+                BackgroundReport report = await e.Controller().UpdateInBackgroundAsync();
+                Assert.Empty(report.Updated);
+                Assert.Equal(Rates, File.ReadAllText(Path.Combine(folder, "winrates.json")));
+
+                e.Http.FailWith[RatesUrl] = 503;
+                report = await e.Controller().UpdateInBackgroundAsync();
+                Assert.Empty(report.Failed);
+                Assert.False(report.RetrySoon);
+                Assert.Equal(Rates, File.ReadAllText(Path.Combine(folder, "winrates.json")));
+            }
+        }
+
+        [Fact]
+        public async Task UpdateInBackground_WritesTheRatesIntoALinkedFolder()
+        {
+            using (var e = new Env())
+            {
+                string dev = e.Dir.Sub("dev-lobby-buddy");
+                File.WriteAllText(Path.Combine(dev, "index.js"), "export const VERSION = '1.3.0'");
+                Directory.CreateDirectory(e.PluginsDir);
+                TempDir.MakeJunction(Path.Combine(e.PluginsDir, "lobby-buddy"), dev);
+                e.Release("1.4.0");
+                e.Http.Files[RatesUrl] = Encoding.UTF8.GetBytes(Rates);
+
+                await e.Controller().UpdateInBackgroundAsync();
+
+                Assert.Contains("1.3.0", File.ReadAllText(Path.Combine(dev, "index.js")));
+                Assert.Equal(Rates, File.ReadAllText(Path.Combine(dev, "winrates.json")));
+            }
+        }
+
+        [Fact]
+        public async Task Install_WritesTheRates()
+        {
+            using (var e = new Env())
+            {
+                e.Release("1.4.0");
+                e.Http.Files[RatesUrl] = Encoding.UTF8.GetBytes(Rates);
+                Controller c = e.Controller();
+                ViewState state = await c.LoadAsync();
+                await c.InstallOrUpdateAsync(state.CatalogRows.Single());
+                Assert.Equal(Rates, File.ReadAllText(Path.Combine(e.PluginsDir, "lobby-buddy", "winrates.json")));
             }
         }
 

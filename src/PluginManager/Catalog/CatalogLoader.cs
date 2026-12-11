@@ -16,6 +16,8 @@ namespace PluginManager.Catalogs
         private static readonly Regex RepoPattern = new Regex(@"^[\w.-]+/[\w.-]+$");
         private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$");
         private static readonly Regex Sha256Pattern = new Regex("^[0-9a-fA-F]{64}$");
+        // A data file is a plain .json name, never a script or a path, so it can only ever add data next to the plugin.
+        private static readonly Regex DataFilePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*\.json$", RegexOptions.IgnoreCase);
 
         public static Catalog Parse(string json)
         {
@@ -56,6 +58,14 @@ namespace PluginManager.Catalogs
                 foreach (string old in p.FormerlyOrEmpty)
                     if (old == null || !NamePattern.IsMatch(old))
                         throw new CatalogException("Plugin " + p.Id + ": bad formerly entry.");
+                var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (CatalogDataFile data in p.DataOrEmpty)
+                {
+                    if (data == null || data.File == null || !DataFilePattern.IsMatch(data.File) || !files.Add(data.File))
+                        throw new CatalogException("Plugin " + p.Id + ": bad data file.");
+                    if (data.Url == null || !data.Url.StartsWith("https://", StringComparison.Ordinal))
+                        throw new CatalogException("Plugin " + p.Id + ": data url must start with https://.");
+                }
             }
             return catalog;
         }

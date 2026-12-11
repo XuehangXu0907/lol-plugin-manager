@@ -47,12 +47,14 @@
 
 窗口下方的 **开机后自动更新插件** 默认是打开的。打开时，每次登录 Windows 后 Leagueforge 会在后台悄悄运行：一分钟后检查一次，之后每 6 小时检查一次（电脑睡眠醒来后也会补上），把已经装好的插件更新到最新版。它不弹窗口，不要管理员权限，不装 Pengu Loader，也不更新 Leagueforge 自己（这两样还是打开窗口时做）。英雄联盟客户端开着的时候更新的插件，重启客户端后生效；开黑助手会在客户端里提示你点一下重新加载。
 
-不想要自动更新，就把窗口里的开关关掉。后台运行的记录在 `%LOCALAPPDATA%\LoL Plugin Manager\background.log`。
+每次后台检查和每次在窗口里安装或更新插件时，它还会下载插件需要的数据文件：开黑助手在海克斯大乱斗选英雄时显示的英雄胜率（`winrates.json`，数据来源：Hexdata（hexdata.com.cn），从 GitHub 上的 lobby-buddy-data 下载）。开黑助手只读插件文件夹里的这份文件；没有它就不显示胜率。
+
+不想要自动更新，就把窗口里的开关关掉（胜率也就不再更新）。后台运行的记录在 `%LOCALAPPDATA%\LoL Plugin Manager\background.log`。
 
 ### 它会改动你电脑上的什么
 
 - **Pengu Loader 的文件夹**：安装或启用 Pengu Loader 时写入（需要一次 Windows 确认）。
-- **Pengu Loader 里的 plugins 文件夹**：安装、更新、开关、删除插件。删除的插件会先放进回收站。
+- **Pengu Loader 里的 plugins 文件夹**：安装、更新、开关、删除插件，并写入插件的数据文件（如 `lobby-buddy\winrates.json`）。删除的插件会先放进回收站。
 - **它自己的文件夹** `%LOCALAPPDATA%\Programs\LoL Plugin Manager\`：第一次运行时把自己复制到这里（文件夹名沿用旧版本，这样升级后还在原处）。
 - **两个快捷方式**，一个在桌面，一个在开始菜单，都叫 "Leagueforge"。从旧版本（插件管家）升级时，旧名字的快捷方式会换成新的。
 - **一个开机启动的快捷方式** `Leagueforge.lnk`，放在 Windows 的"启动"文件夹里，只在打开自动更新时存在。它也会出现在任务管理器的"启动应用"里。
@@ -116,12 +118,14 @@ While setup is incomplete (no Pengu Loader, Pengu Loader off, or no plugin insta
 
 **Update plugins automatically after sign-in** (开机后自动更新插件), at the bottom of the window, is on by default. While it is on, the manager runs quietly in the background after every Windows sign-in: it checks one minute later and then every 6 hours (also right after the PC wakes from sleep) and updates the plugins you have installed. It shows no window, needs no administrator rights, never installs Pengu Loader and never updates itself (opening the window still does both). A plugin updated while the League client is open takes effect after a client restart; Lobby Buddy offers a one-click reload in the client.
 
-To turn automatic updates off, turn the switch off. The background runs are logged in `%LOCALAPPDATA%\LoL Plugin Manager\background.log`.
+Each background check, and each install or update from the window, also downloads the data files a plugin needs: the champion win rates Lobby Buddy shows in ARAM Mayhem champion select (`winrates.json`; data source: Hexdata (hexdata.com.cn), downloaded from lobby-buddy-data on GitHub). Lobby Buddy reads only this file in its plugin folder; without it, no rates show.
+
+To turn automatic updates off, turn the switch off (the rates then stop updating too). The background runs are logged in `%LOCALAPPDATA%\LoL Plugin Manager\background.log`.
 
 ### What it changes on your PC
 
 - **The Pengu Loader folder**: written when Pengu Loader is installed or turned on (one Windows permission prompt).
-- **Pengu Loader's plugins folder**: plugins are installed, updated, switched on/off and removed there. A removed plugin goes to the Recycle Bin.
+- **Pengu Loader's plugins folder**: plugins are installed, updated, switched on/off and removed there, and their data files are written there (e.g. `lobby-buddy\winrates.json`). A removed plugin goes to the Recycle Bin.
 - **Its own folder** `%LOCALAPPDATA%\Programs\LoL Plugin Manager\`: on the first run it copies itself there (the folder keeps the old name, so an update stays in place).
 - **Two shortcuts**, one on the Desktop and one in the Start menu, both named "Leagueforge". An update from the old version replaces its shortcuts ("LoL Plugin Manager" or "插件管家") with these.
 - **A Startup shortcut** `Leagueforge.lnk` in Windows' Startup folder, only while automatic updates are on. It is also listed under Startup apps in Task Manager.

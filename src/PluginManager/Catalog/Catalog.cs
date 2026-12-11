@@ -33,9 +33,17 @@ namespace PluginManager.Catalogs
         [DataMember(Name = "folder")] public string Folder { get; set; }
         [DataMember(Name = "formerly")] public List<string> Formerly { get; set; }
 
+        /// <summary>Files Leagueforge downloads into the plugin's folder (optional; older versions ignore it).</summary>
+        [DataMember(Name = "data")] public List<CatalogDataFile> Data { get; set; }
+
         public IReadOnlyList<string> FormerlyOrEmpty
         {
             get { return (IReadOnlyList<string>)Formerly ?? new string[0]; }
+        }
+
+        public IReadOnlyList<CatalogDataFile> DataOrEmpty
+        {
+            get { return (IReadOnlyList<CatalogDataFile>)Data ?? new CatalogDataFile[0]; }
         }
 
         public string NameFor(string lang)
@@ -56,6 +64,17 @@ namespace PluginManager.Catalogs
             if (map.TryGetValue("en", out value) && !string.IsNullOrEmpty(value)) return value;
             return map.Values.FirstOrDefault(v => !string.IsNullOrEmpty(v));
         }
+    }
+
+    /// <summary>A JSON file kept up to date in a plugin's folder, e.g. Lobby Buddy's champion win rates.</summary>
+    [DataContract]
+    public class CatalogDataFile
+    {
+        /// <summary>Plain file name in the plugin's folder; always a .json file.</summary>
+        [DataMember(Name = "file")] public string File { get; set; }
+
+        /// <summary>https address to download it from.</summary>
+        [DataMember(Name = "url")] public string Url { get; set; }
     }
 
     public class CatalogException : Exception

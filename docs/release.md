@@ -5,7 +5,7 @@ Nothing here is run as part of the build plan; it is the checklist for a real re
 1. Bump the version in **both** places, to the same value:
    - `AppInfo.Version` in `src/PluginManager/AppInfo.cs` (also keep `AppInfo.UserAgent`, `leagueforge/<version>`, in step)
    - `<Version>` in `src/PluginManager/PluginManager.csproj`
-2. Update `catalog.json` if a plugin or the Pengu Loader version changed (the app reads it from the `main` branch).
+2. Update `catalog.json` if a plugin, its data files or the Pengu Loader version changed (the app reads it from the `main` branch).
 3. Commit, then tag and push the tag:
 
    ```

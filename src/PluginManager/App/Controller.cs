@@ -189,6 +189,8 @@ namespace PluginManager.App
             {
                 TryDelete(zip);
             }
+            // The install replaced the whole folder, so its data files are written again.
+            await RefreshDataAsync(row, pluginsDir).ConfigureAwait(false);
         }
 
         // One after another; stops at the first error, which passes through.
@@ -227,8 +229,30 @@ namespace PluginManager.App
                     if (ex is PluginBusyException || ex is HttpFailureException) report.RetrySoon = true;
                 }
             }
+            // Plugins that were not just updated (that wrote theirs) get their data files here; a failure only logs.
+            foreach (PluginRow row in state.CatalogRows)
+                if (row.Installed != null && !report.Updated.Contains(row.Key))
+                    await RefreshDataAsync(row, state.PluginsDir).ConfigureAwait(false);
             Log.Info("Background check done: updated " + report.Updated.Count + ", failed " + report.Failed.Count + ".");
             return report;
+        }
+
+        // Downloads a catalog plugin's data files into its folder (see PluginData); never throws.
+        private async Task RefreshDataAsync(PluginRow row, string pluginsDir)
+        {
+            if (row.Entry == null || row.Entry.DataOrEmpty.Count == 0) return;
+            string folder = DataFolder(row, pluginsDir);
+            if (folder == null) return;
+            await PluginData.RefreshAsync(_services.Http, _services.WorkDir, row.Entry, folder).ConfigureAwait(false);
+        }
+
+        // The catalog folder, or the folder the plugin was found in under an old name; null when neither exists.
+        private static string DataFolder(PluginRow row, string pluginsDir)
+        {
+            string folder = Path.Combine(pluginsDir, row.Entry.Folder);
+            if (Directory.Exists(folder)) return folder;
+            InstalledPlugin installed = row.Installed;
+            return installed != null && installed.Kind == PluginKind.Folder && Directory.Exists(installed.Path) ? installed.Path : null;
         }
 
         public void SetEnabled(PluginRow row, bool enabled)

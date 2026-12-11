@@ -17,7 +17,13 @@
       "repo": "XuehangXu0907/lobby-buddy",
       "asset": "lobby-buddy-v*.zip",
       "folder": "lobby-buddy",
-      "formerly": ["room-shuffle"]
+      "formerly": ["room-shuffle"],
+      "data": [
+        {
+          "file": "winrates.json",
+          "url": "https://github.com/XuehangXu0907/lobby-buddy-data/releases/download/data/winrates.json"
+        }
+      ]
     }
   ]
 }

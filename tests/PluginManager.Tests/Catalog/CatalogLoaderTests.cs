@@ -35,6 +35,9 @@ namespace PluginManager.Tests.Catalogs
             var p = Assert.Single(c.Plugins);
             Assert.Equal(("lobby-buddy", "XuehangXu0907/lobby-buddy", "lobby-buddy-v*.zip"), (p.Folder, p.Repo, p.Asset));
             Assert.Equal(new[] { "room-shuffle" }, p.FormerlyOrEmpty);
+            var data = Assert.Single(p.DataOrEmpty);
+            Assert.Equal(("winrates.json", "https://github.com/XuehangXu0907/lobby-buddy-data/releases/download/data/winrates.json"),
+                (data.File, data.Url));
             Assert.Equal("开黑助手", p.NameFor("zh"));
             Assert.Equal("Lobby Buddy", p.NameFor("en"));
             Assert.Equal("Lobby Buddy", p.NameFor("fr"));
@@ -70,6 +73,30 @@ namespace PluginManager.Tests.Catalogs
             string json = Valid().Replace("\"folder\":\"folder-x\"", "\"folder\":\"folder-x\",\"formerly\":[\"../evil\"]");
             Assert.Throws<CatalogException>(() => CatalogLoader.Parse(json));
         }
+
+        private static string WithData(string data) =>
+            Valid().Replace("\"folder\":\"folder-x\"", "\"folder\":\"folder-x\",\"data\":[" + data + "]");
+
+        [Fact]
+        public void AcceptsDataFiles()
+        {
+            CatalogDataFile file = Assert.Single(CatalogLoader.Parse(WithData("{\"file\":\"rates.json\",\"url\":\"https://x/r.json\"}")).Plugins[0].DataOrEmpty);
+            Assert.Equal(("rates.json", "https://x/r.json"), (file.File, file.Url));
+            Assert.Empty(CatalogLoader.Parse(Valid()).Plugins[0].DataOrEmpty);
+        }
+
+        [Theory]
+        [InlineData("{\"file\":\"index.js\",\"url\":\"https://x/r\"}")]
+        [InlineData("{\"file\":\"../rates.json\",\"url\":\"https://x/r\"}")]
+        [InlineData("{\"file\":\"sub/rates.json\",\"url\":\"https://x/r\"}")]
+        [InlineData("{\"file\":\".json\",\"url\":\"https://x/r\"}")]
+        [InlineData("{\"url\":\"https://x/r\"}")]
+        [InlineData("{\"file\":\"rates.json\",\"url\":\"http://x/r\"}")]
+        [InlineData("{\"file\":\"rates.json\"}")]
+        [InlineData("{\"file\":\"a.json\",\"url\":\"https://x/1\"},{\"file\":\"A.json\",\"url\":\"https://x/2\"}")]
+        [InlineData("null")]
+        public void RejectsBadDataFiles(string data) =>
+            Assert.Throws<CatalogException>(() => CatalogLoader.Parse(WithData(data)));
 
         [Fact]
         public void RejectsShortSha256() =>
