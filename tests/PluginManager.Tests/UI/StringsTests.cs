@@ -62,10 +62,10 @@ namespace PluginManager.Tests.UI
         public void AutomaticUpdateTextsExist()
         {
             Strings.UseLanguage("zh");
-            Assert.Equal("开机后自动更新插件", Strings.Get("auto.update"));
+            Assert.Equal("开机后自动更新", Strings.Get("auto.update"));
             Assert.Equal("后台正在更新插件，请过几秒再试。", Strings.Get("busy.background"));
             Strings.UseLanguage("en");
-            Assert.Equal("Update plugins automatically after sign-in", Strings.Get("auto.update"));
+            Assert.Equal("Update automatically after sign-in", Strings.Get("auto.update"));
             Assert.Equal("Plugins are being updated in the background. Try again in a few seconds.", Strings.Get("busy.background"));
         }
 
