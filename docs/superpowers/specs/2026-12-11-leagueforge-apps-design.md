@@ -78,7 +78,8 @@ DataContractJsonSerializer skips unknown members. `schema` stays 1. The built-in
 ]
 ```
 
-The loader rejects the following, as it does for plugins:
+The loader rejects the following. Unlike a bad plugin entry, which makes the whole downloaded catalog fall back
+to the built-in copy, a bad app entry costs only that app:
 
 - an `id` that repeats a plugin's or another app's id;
 - an `asset` that is not a plain `*.exe` file name;
