@@ -98,9 +98,20 @@ namespace PluginManager.Tests.UI
             Assert.Equal("", PluginRowView.VersionText(other));
         }
 
+        // Leagueforge installs apps as well as plugins: the line under its name says so.
         [Theory]
-        [InlineData("en", "Leagueforge 1.2.0")]
-        [InlineData("zh", "Leagueforge 1.2.0")]
+        [InlineData("en", "Apps and plugins")]
+        [InlineData("zh", "小工具和客户端插件")]
+        public void SubtitleNamesAppsAndPlugins(string lang, string words)
+        {
+            Strings.UseLanguage(lang);
+            try { Assert.Contains(words, Strings.Get("subtitle")); }
+            finally { Strings.UseLanguage("en"); }
+        }
+
+        [Theory]
+        [InlineData("en", "Leagueforge 1.3.0")]
+        [InlineData("zh", "Leagueforge 1.3.0")]
         public void WindowTitleShowsTheVersion(string lang, string title)
         {
             Strings.UseLanguage(lang);

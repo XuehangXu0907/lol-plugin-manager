@@ -2,7 +2,7 @@ namespace PluginManager
 {
     public static class AppInfo
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
         public const string Repo = "XuehangXu0907/lol-plugin-manager";
         public const string CatalogUrl = "https://raw.githubusercontent.com/XuehangXu0907/lol-plugin-manager/main/catalog.json";
         /// <summary>The installed file's name; kept from 1.0.0 so installs upgrade in place.</summary>
@@ -15,7 +15,7 @@ namespace PluginManager
         public const string InstallFolderName = "LoL Plugin Manager";
         /// <summary>Settings and logs under %LOCALAPPDATA%; kept from 1.0.0.</summary>
         public const string DataFolderName = "LoL Plugin Manager";
-        public const string UserAgent = "leagueforge/1.2.0";
+        public const string UserAgent = "leagueforge/1.3.0";
         public const int CatalogSchema = 1;
     }
 }

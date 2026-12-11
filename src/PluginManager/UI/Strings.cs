@@ -74,7 +74,7 @@ namespace PluginManager.UI
             { "client.notloaded", new[] { "客户端没有加载 Pengu Loader：完全退出客户端再重新打开。", "The League client did not load Pengu Loader: quit the client completely and open it again." } },
             { "client.unknown", new[] { "无法检查客户端有没有加载 Pengu Loader。", "Can't check whether the League client loaded Pengu Loader." } },
             { "guide.working", new[] { "正在处理，请稍候…", "Working, please wait…" } },
-            { "subtitle", new[] { "英雄联盟客户端插件 · 一键安装，自动更新", "Plugins for the League client · one-click install, automatic updates" } },
+            { "subtitle", new[] { "英雄联盟小工具和客户端插件 · 一键安装，自动更新", "Apps and plugins for League · one-click install, automatic updates" } },
             { "plugins", new[] { "插件", "Plugins" } },
             { "plugins.needsPengu", new[] { "需要 Pengu Loader", "needs Pengu Loader" } },
             { "apps", new[] { "应用", "Apps" } },
