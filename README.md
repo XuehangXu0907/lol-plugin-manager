@@ -73,7 +73,7 @@
 
 窗口下方的 **开机后自动更新** 默认是打开的。打开时，每次登录 Windows 后 Leagueforge 会在后台悄悄运行：一分钟后检查一次，之后每 6 小时检查一次（电脑睡眠醒来后也会补上），把已经装好的应用和插件更新到最新版。应用正在运行时也会更新，新版本下次打开时生效。没有 Pengu Loader 时只更新应用。它不弹窗口，不要管理员权限，不装 Pengu Loader，也不更新 Leagueforge 自己（这两样还是打开窗口时做）。英雄联盟客户端开着的时候更新的插件，重启客户端后生效；开黑助手会在客户端里提示你点一下重新加载。
 
-每次后台检查和每次在窗口里安装或更新插件时，它还会下载插件需要的数据文件：开黑助手在海克斯大乱斗选英雄时显示的英雄胜率（`winrates.json`，数据来源：Hexdata（hexdata.com.cn），从 GitHub 上的 lobby-buddy-data 下载）。开黑助手只读插件文件夹里的这份文件；没有它就不显示胜率。
+每次后台检查和每次在窗口里安装或更新插件时，它还会下载插件需要的数据文件：开黑助手在海克斯大乱斗选英雄时显示的英雄胜率（`winrates.json`，数据来源：resg.top，从 GitHub 上的 lobby-buddy-data 下载）。开黑助手只读插件文件夹里的这份文件；没有它就不显示胜率。
 
 不想要自动更新，就把窗口里的开关关掉（胜率也就不再更新）。后台运行的记录在 `%LOCALAPPDATA%\LoL Plugin Manager\background.log`。
 
@@ -172,7 +172,7 @@ The **Apps** section is at the top of the window, above **Plugins**. An app is a
 
 **Update automatically after sign-in** (开机后自动更新), at the bottom of the window, is on by default. While it is on, the manager runs quietly in the background after every Windows sign-in: it checks one minute later and then every 6 hours (also right after the PC wakes from sleep) and updates the apps and plugins you have installed. An app that is running is updated too; the new version starts the next time you open it. Without Pengu Loader only apps are updated. It shows no window, needs no administrator rights, never installs Pengu Loader and never updates itself (opening the window still does both). A plugin updated while the League client is open takes effect after a client restart; Lobby Buddy offers a one-click reload in the client.
 
-Each background check, and each install or update from the window, also downloads the data files a plugin needs: the champion win rates Lobby Buddy shows in ARAM Mayhem champion select (`winrates.json`; data source: Hexdata (hexdata.com.cn), downloaded from lobby-buddy-data on GitHub). Lobby Buddy reads only this file in its plugin folder; without it, no rates show.
+Each background check, and each install or update from the window, also downloads the data files a plugin needs: the champion win rates Lobby Buddy shows in ARAM Mayhem champion select (`winrates.json`; data source: resg.top, downloaded from lobby-buddy-data on GitHub). Lobby Buddy reads only this file in its plugin folder; without it, no rates show.
 
 To turn automatic updates off, turn the switch off (the rates then stop updating too). The background runs are logged in `%LOCALAPPDATA%\LoL Plugin Manager\background.log`.
 
