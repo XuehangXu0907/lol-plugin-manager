@@ -55,11 +55,14 @@ namespace PluginManager.Tests.App
         [Fact]
         public void GuideStepFlagStartsTheGuideAtThatStep()
         {
-            Options o = Options.Parse(new[] { "--guide-step", "Plugins" });
+            Options o = Options.Parse(new[] { "--guide-step", "Install" });
             Assert.True(o.ForceGuide);
             Assert.False(o.NoSelfInstall);
-            Assert.Equal(PluginManager.App.GuideStep.Plugins, o.GuideStart);
-            Assert.Equal(PluginManager.App.GuideStep.Plugins, Guide.FirstStep(o));
+            Assert.Equal(PluginManager.App.GuideStep.Install, o.GuideStart);
+            Assert.Equal(PluginManager.App.GuideStep.Install, Guide.FirstStep(o));
+            Assert.Equal(PluginManager.App.GuideStep.Choose, Options.Parse(new[] { "--guide-step", "choose" }).GuideStart);
+            // The step of 1.2 is gone: ignored like any unknown value.
+            Assert.Null(Options.Parse(new[] { "--guide-step", "plugins" }).GuideStart);
 
             Options bad = Options.Parse(new[] { "--guide-step", "nonsense" });
             Assert.Null(bad.GuideStart);

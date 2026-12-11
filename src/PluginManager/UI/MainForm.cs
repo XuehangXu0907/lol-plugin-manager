@@ -441,7 +441,9 @@ namespace PluginManager.UI
         private void AddAppRow(AppRow row)
         {
             var view = new AppRowView(row, _bold);
-            view.ActionRequested += (action, r) => Fire(() => RunAppActionAsync(action, r));
+            // Opening an app or switching its start with Windows changes no installed files: no install lock.
+            view.ActionRequested += (action, r) => Fire(() => RunAppActionAsync(action, r),
+                needsLock: action == "install" || action == "update" || action == "remove");
             _list.Controls.Add(view);
         }
 
@@ -560,6 +562,12 @@ namespace PluginManager.UI
                 {
                     if (_controller != null) Fire(() => Task.Run(() => _controller.SetAutoUpdate(on)), needsLock: false);
                 };
+                _guide.AppStartWithWindowsChanged += (key, on) =>
+                {
+                    AppRow row = FindAppRow(key);
+                    if (_controller != null && row != null)
+                        Fire(() => Task.Run(() => _controller.SetAppStartWithWindows(row, on)), needsLock: false);
+                };
                 _pengu.Visible = false;
                 _footer.Visible = false;
                 _root.Controls.Remove(_list);
@@ -571,7 +579,7 @@ namespace PluginManager.UI
 
         private void RenderGuide()
         {
-            _guide.PluginErrors = _guideErrors;
+            _guide.InstallErrors = _guideErrors;
             _guide.PenguError = _guidePenguError;
             _guide.Render(_state ?? new ViewState(), _guideStep, _clientState);
             UpdateClientTimer();
@@ -587,7 +595,8 @@ namespace PluginManager.UI
 
         private void UpdateClientTimer()
         {
-            bool on = _guide != null && _guideStep == GuideStep.Done && CheckClient != null && !_closing && !IsDisposed;
+            // Only plugins load through Pengu Loader: with none installed there is nothing to check in the client.
+            bool on = _guide != null && _guideStep == GuideStep.Done && CheckClient != null && PluginInstalled() && !_closing && !IsDisposed;
             if (on == _clientTimer.Enabled) return;
             if (on)
             {
@@ -604,7 +613,7 @@ namespace PluginManager.UI
         internal async Task PollClientAsync()
         {
             Func<ClientLoadState> check = CheckClient;
-            if (_checkingClient || check == null || _guide == null || _guideStep != GuideStep.Done) return;
+            if (_checkingClient || check == null || _guide == null || _guideStep != GuideStep.Done || !PluginInstalled()) return;
             _checkingClient = true;
             try
             {
@@ -630,12 +639,12 @@ namespace PluginManager.UI
             {
                 case GuideAction.Next:
                     _guidePenguError = null;
-                    _guideStep = Guide.Next(_guideStep);
+                    _guideStep = Guide.Next(_guideStep, _guide.PenguNeeded);
                     RenderGuide();
                     break;
                 case GuideAction.Back:
                     _guidePenguError = null;
-                    _guideStep = Guide.Previous(_guideStep);
+                    _guideStep = Guide.Previous(_guideStep, _guide.PenguNeeded);
                     RenderGuide();
                     break;
                 case GuideAction.Skip:
@@ -649,10 +658,30 @@ namespace PluginManager.UI
                     Fire(() => GuidePenguAsync(TogglePenguAsync));
                     break;
                 case GuideAction.InstallSelected:
-                    IList<string> keys = _guide.SelectedPluginKeys;
+                    IList<string> keys = _guide.SelectedKeys;
                     Fire(() => InstallSelectedAsync(keys));
                     break;
+                case GuideAction.OpenApp:
+                    AppRow app = FindAppRow(_guide.ActionKey);
+                    if (_controller != null && app != null)
+                        Fire(() =>
+                        {
+                            _controller.OpenApp(app);
+                            return Task.FromResult(0);
+                        }, needsLock: false);
+                    break;
             }
+        }
+
+        private AppRow FindAppRow(string key)
+        {
+            if (_state == null || key == null) return null;
+            return _state.AppRows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private bool PluginInstalled()
+        {
+            return _state != null && _state.CatalogRows.Any(r => r.Installed != null);
         }
 
         // Skip and Finish: saved in real runs, so the guide does not come back. Closing the window saves nothing.
@@ -671,18 +700,28 @@ namespace PluginManager.UI
             Render(_state ?? new ViewState());
         }
 
-        // One plugin after another; each failure is shown under its plugin instead of in a dialog. A folder that
-        // needs administrator rights stops the run and offers the restart, as everywhere else.
+        // One app or plugin after another, skipping what is installed already; each failure is shown under its item
+        // instead of in a dialog. A folder that needs administrator rights stops the run and offers the restart, as
+        // everywhere else. A plugin without Pengu Loader's plugins folder waits for it.
         private async Task InstallSelectedAsync(IList<string> keys)
         {
             _guideErrors.Clear();
             foreach (string key in keys)
             {
-                PluginRow row = _state.CatalogRows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
-                if (row == null) continue;
+                AppRow app = FindAppRow(key);
+                PluginRow row = app != null ? null
+                    : _state.CatalogRows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
+                if (app == null && row == null) continue;
+                if (app != null ? app.Installed != null : row.Installed != null) continue;
+                if (row != null && _state.PluginsDir == null)
+                {
+                    _guideErrors[key] = Strings.Get("guide.install.needsPengu");
+                    continue;
+                }
                 try
                 {
-                    await _controller.InstallOrUpdateAsync(row);
+                    if (app != null) await _controller.InstallOrUpdateAppAsync(app);
+                    else await _controller.InstallOrUpdateAsync(row);
                 }
                 catch (NeedsAdminException)
                 {

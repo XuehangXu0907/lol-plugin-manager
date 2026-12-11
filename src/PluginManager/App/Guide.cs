@@ -1,17 +1,36 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace PluginManager.App
 {
-    public enum GuideStep { Welcome, Pengu, Plugins, Done }
+    public enum GuideStep { Welcome, Choose, Pengu, Install, Done }
 
     /// <summary>When the first-run guide shows, and whether its outcome is saved.</summary>
     public static class Guide
     {
-        /// <summary>Pengu Loader missing or off, or no plugin of the catalog in use installed.</summary>
+        /// <summary>Nothing of the catalog installed, or a catalog plugin installed while Pengu Loader is missing or off.
+        /// A friend with only an app and no Pengu Loader is set up.</summary>
         public static bool SetupIncomplete(ViewState state)
         {
-            if (state.Pengu == null || !state.Pengu.Activated) return true;
-            return !state.CatalogRows.Any(r => r.Installed != null);
+            bool pluginInstalled = state.CatalogRows.Any(r => r.Installed != null);
+            bool appInstalled = state.AppRows.Any(r => r.Installed != null);
+            if (!pluginInstalled && !appInstalled) return true;
+            return pluginInstalled && !PenguReady(state);
+        }
+
+        /// <summary>The Pengu Loader step is needed: Pengu Loader is missing or off, and a catalog plugin is chosen or
+        /// already installed.</summary>
+        public static bool PenguNeeded(ViewState state, ICollection<string> chosenKeys)
+        {
+            if (PenguReady(state)) return false;
+            return state.CatalogRows.Any(r => r.Installed != null
+                || (r.Key != null && chosenKeys.Contains(r.Key, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        private static bool PenguReady(ViewState state)
+        {
+            return state.Pengu != null && state.Pengu.Activated;
         }
 
         public static bool ShouldShow(ViewState state, bool? guideDone, Options options)
@@ -42,14 +61,19 @@ namespace PluginManager.App
             return options.GuideStart ?? GuideStep.Welcome;
         }
 
-        public static GuideStep Next(GuideStep step)
+        /// <summary>The step after this one; the Pengu Loader step only when it is needed.</summary>
+        public static GuideStep Next(GuideStep step, bool penguNeeded)
         {
-            return step == GuideStep.Done ? step : step + 1;
+            if (step == GuideStep.Done) return step;
+            GuideStep next = step + 1;
+            return next == GuideStep.Pengu && !penguNeeded ? GuideStep.Install : next;
         }
 
-        public static GuideStep Previous(GuideStep step)
+        public static GuideStep Previous(GuideStep step, bool penguNeeded)
         {
-            return step == GuideStep.Welcome ? step : step - 1;
+            if (step == GuideStep.Welcome) return step;
+            GuideStep previous = step - 1;
+            return previous == GuideStep.Pengu && !penguNeeded ? GuideStep.Choose : previous;
         }
     }
 }

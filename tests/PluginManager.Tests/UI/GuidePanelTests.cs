@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using PluginManager.App;
+using PluginManager.Apps;
 using PluginManager.Catalogs;
 using PluginManager.Model;
 using PluginManager.Pengu;
@@ -21,9 +22,12 @@ namespace PluginManager.Tests.UI
             return ViewTests.All(root).OfType<T>().Single(c => c.Name == name);
         }
 
-        private static ViewState State(bool pengu, bool on, bool installed)
+        private static ViewState State(bool pengu, bool on, bool installed, AppState? app = null)
         {
             var state = new ViewState { AutoUpdate = true, AutoUpdateAvailable = true };
+            if (app != null) state.AppRows.Add(App(app.Value));
+            PluginManager.Core.SemVer latest;
+            PluginManager.Core.SemVer.TryParse("1.5.2", out latest);
             if (pengu) state.Pengu = new PenguInfo { Dir = @"X:\Pengu Loader", Version = "1.1.6", Activated = on };
             state.CatalogRows.Add(new PluginRow
             {
@@ -38,10 +42,41 @@ namespace PluginManager.Tests.UI
                     }
                 },
                 Installed = installed ? new InstalledPlugin { Name = "lobby-buddy", Version = "1.5.2", Enabled = true } : null,
+                Latest = new PluginManager.Releases.ReleaseInfo { Version = latest },
                 State = installed ? RowState.Current : RowState.NotInstalled,
-                CanInstall = !installed
+                CanInstall = !installed && pengu
             });
             return state;
+        }
+
+        // The app installed (Current, 0.2.0) or not (NotInstalled, 0.2.0 available).
+        private static AppRow App(AppState state)
+        {
+            PluginManager.Core.SemVer latest;
+            PluginManager.Core.SemVer.TryParse("0.2.0", out latest);
+            bool installed = state == AppState.Current;
+            return new AppRow
+            {
+                Entry = new CatalogApp
+                {
+                    Id = "lobby-buddy-app",
+                    Name = new Dictionary<string, string> { { "en", "Lobby Buddy app" }, { "zh", "开黑助手独立版" } },
+                    Description = new Dictionary<string, string>
+                    {
+                        { "en", "Augment tier labels in game, and lobby tools without Pengu Loader." },
+                        { "zh", "游戏内海克斯等级标签，以及不需要 Pengu Loader 的开黑工具。" }
+                    },
+                    Folder = "Lobby Buddy",
+                    Asset = "LobbyBuddy.exe"
+                },
+                Installed = installed ? new InstalledApp { ExePath = @"X:\Lobby Buddy\LobbyBuddy.exe", Version = "0.2.0" } : null,
+                Latest = new PluginManager.Releases.ReleaseInfo { Version = latest, Sha256 = new string('a', 64) },
+                State = state,
+                CanInstall = state == AppState.NotInstalled,
+                CanOpen = installed,
+                CanRemove = installed,
+                CanSetStartWithWindows = installed
+            };
         }
 
         private static GuidePanel Rendered(ViewState state, GuideStep step)
@@ -58,7 +93,7 @@ namespace PluginManager.Tests.UI
             {
                 Assert.Equal("Install Pengu Loader", Named<Button>(panel, "guide-next").Text);
                 Assert.Equal(GuideAction.InstallPengu, panel.NextAction);
-                Assert.False(Named<StepChip>(panel, "guide-step-2").Done);
+                Assert.False(Named<StepChip>(panel, "guide-step-pengu").Done);
             }
         }
 
@@ -79,7 +114,7 @@ namespace PluginManager.Tests.UI
             {
                 Assert.Equal("Next", Named<Button>(panel, "guide-next").Text);
                 Assert.Equal(GuideAction.Next, panel.NextAction);
-                StepChip chip = Named<StepChip>(panel, "guide-step-2");
+                StepChip chip = Named<StepChip>(panel, "guide-step-pengu");
                 Assert.True(chip.Done);
                 Assert.True(chip.Current);
                 Assert.Contains("✓", Named<Label>(panel, "guide-status").Text);
@@ -89,14 +124,15 @@ namespace PluginManager.Tests.UI
         [Fact]
         public void StepperMarksDoneCurrentAndLater()
         {
-            using (GuidePanel panel = Rendered(State(true, false, false), GuideStep.Plugins))
+            using (GuidePanel panel = Rendered(State(true, false, false), GuideStep.Install))
             {
-                Assert.True(Named<StepChip>(panel, "guide-step-1").Done);
-                Assert.True(Named<StepChip>(panel, "guide-step-2").Done);
-                StepChip current = Named<StepChip>(panel, "guide-step-3");
+                Assert.True(Named<StepChip>(panel, "guide-step-welcome").Done);
+                Assert.True(Named<StepChip>(panel, "guide-step-choose").Done);
+                Assert.True(Named<StepChip>(panel, "guide-step-pengu").Done);
+                StepChip current = Named<StepChip>(panel, "guide-step-install");
                 Assert.True(current.Current);
                 Assert.False(current.Done);
-                StepChip later = Named<StepChip>(panel, "guide-step-4");
+                StepChip later = Named<StepChip>(panel, "guide-step-done");
                 Assert.False(later.Current);
                 Assert.False(later.Done);
                 Assert.Equal("Done", later.Text);
@@ -104,77 +140,187 @@ namespace PluginManager.Tests.UI
         }
 
         [Fact]
-        public void PluginStepChecksEveryCatalogPlugin()
+        public void Choose_TicksAppWhenPenguMissing()
         {
-            using (GuidePanel panel = Rendered(State(true, true, false), GuideStep.Plugins))
+            using (GuidePanel panel = Rendered(State(false, false, false, AppState.NotInstalled), GuideStep.Choose))
             {
-                CheckBox box = Named<CheckBox>(panel, "guide-plugin:lobby-buddy");
+                List<string> lines = ViewTests.All(panel).Where(c => c.Name.StartsWith("guide-choice:")).Select(c => c.Name).ToList();
+                Assert.Equal(new[] { "guide-choice:lobby-buddy-app", "guide-choice:lobby-buddy" }, lines);
+                Assert.True(Named<CheckBox>(panel, "guide-choice:lobby-buddy-app").Checked);
+                Assert.False(Named<CheckBox>(panel, "guide-choice:lobby-buddy").Checked);
+                Assert.Equal(new[] { "lobby-buddy-app" }, panel.SelectedKeys);
+                Assert.False(panel.PenguNeeded);
+                Assert.Equal("Choose what to install", Named<Label>(panel, "guide-title").Text);
+                Assert.Equal(GuideAction.Next, panel.NextAction);
+                Assert.Equal("Next", Named<Button>(panel, "guide-next").Text);
+                Assert.True(Named<Button>(panel, "guide-next").Enabled);
+            }
+        }
+
+        [Fact]
+        public void Choose_TicksPluginWhenPenguFound()
+        {
+            ViewState state = State(true, false, false, AppState.NotInstalled);
+            using (GuidePanel panel = Rendered(state, GuideStep.Choose))
+            {
+                CheckBox app = Named<CheckBox>(panel, "guide-choice:lobby-buddy-app");
+                CheckBox plugin = Named<CheckBox>(panel, "guide-choice:lobby-buddy");
                 Button next = Named<Button>(panel, "guide-next");
-                Assert.True(box.Checked);
-                Assert.Equal("Lobby Buddy", box.Text);
-                Assert.Equal(new[] { "lobby-buddy" }, panel.SelectedPluginKeys);
-                Assert.Equal("Install selected", next.Text);
-                Assert.Equal(GuideAction.InstallSelected, panel.NextAction);
+                Assert.False(app.Checked);
+                Assert.True(plugin.Checked);
+                Assert.Equal("Lobby Buddy", plugin.Text);
+                Assert.Equal(new[] { "lobby-buddy" }, panel.SelectedKeys);
+                Assert.True(panel.PenguNeeded);
+
+                plugin.Checked = false;
+                Assert.Empty(panel.SelectedKeys);
+                Assert.False(next.Enabled);
+                app.Checked = true;
+                Assert.Equal(new[] { "lobby-buddy-app" }, panel.SelectedKeys);
                 Assert.True(next.Enabled);
 
-                box.Checked = false;
-                Assert.Empty(panel.SelectedPluginKeys);
-                Assert.False(next.Enabled);
+                // The friend's choice survives a reload, also one where Pengu Loader changed.
+                state.Pengu.Activated = true;
+                panel.Render(state, GuideStep.Choose, ClientLoadState.NotRunning);
+                Assert.True(Named<CheckBox>(panel, "guide-choice:lobby-buddy-app").Checked);
+                Assert.False(Named<CheckBox>(panel, "guide-choice:lobby-buddy").Checked);
+                Assert.Equal(new[] { "lobby-buddy-app" }, panel.SelectedKeys);
+            }
+        }
+
+        // Pengu Loader's own default stays when Pengu Loader appears later in the guide: the app stays ticked.
+        [Fact]
+        public void Choose_DefaultsAreKeptAfterPenguLoaderIsInstalled()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false, AppState.NotInstalled), GuideStep.Choose))
+            {
+                Named<CheckBox>(panel, "guide-choice:lobby-buddy").Checked = true;
+                panel.Render(State(true, true, false, AppState.NotInstalled), GuideStep.Choose, ClientLoadState.NotRunning);
+                Assert.Equal(new[] { "lobby-buddy-app", "lobby-buddy" }, panel.SelectedKeys);
+            }
+        }
+
+        [Fact]
+        public void PenguChipHiddenWhenOnlyAppChosen()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false, AppState.NotInstalled), GuideStep.Choose))
+            {
+                StepChip pengu = Named<StepChip>(panel, "guide-step-pengu");
+                Assert.False(pengu.Visible);
+                Assert.Equal(3, Named<StepChip>(panel, "guide-step-install").Number);
+
+                Named<CheckBox>(panel, "guide-choice:lobby-buddy").Checked = true;
+                Assert.True(panel.PenguNeeded);
+                Assert.True(pengu.Visible);
+                Assert.Equal(4, Named<StepChip>(panel, "guide-step-install").Number);
+            }
+        }
+
+        // Once its step was shown, Pengu Loader stays in the steps after it is on, marked done.
+        [Fact]
+        public void PenguStepStaysOnceShown()
+        {
+            ViewState missing = State(false, false, false, AppState.NotInstalled);
+            using (GuidePanel panel = Rendered(missing, GuideStep.Choose))
+            {
+                Named<CheckBox>(panel, "guide-choice:lobby-buddy").Checked = true;
+                panel.Render(missing, GuideStep.Pengu, ClientLoadState.NotRunning);
+                panel.Render(State(true, true, false, AppState.NotInstalled), GuideStep.Pengu, ClientLoadState.NotRunning);
+                Assert.True(panel.PenguNeeded);
+                StepChip pengu = Named<StepChip>(panel, "guide-step-pengu");
+                Assert.True(pengu.Visible);
+                Assert.True(pengu.Done);
+            }
+        }
+
+        [Fact]
+        public void Install_ListsOnlySelected()
+        {
+            ViewState state = State(true, true, false, AppState.NotInstalled);
+            using (GuidePanel panel = Rendered(state, GuideStep.Choose))
+            {
+                panel.Render(state, GuideStep.Install, ClientLoadState.NotRunning);
+                Assert.Single(ViewTests.All(panel), c => c.Name == "guide-item:lobby-buddy");
+                Assert.DoesNotContain(ViewTests.All(panel), c => c.Name == "guide-item:lobby-buddy-app");
+                Assert.Empty(ViewTests.All(panel).OfType<CheckBox>().Where(c => c.Name.StartsWith("guide-")));
+                Assert.Equal(GuideAction.InstallSelected, panel.NextAction);
+                Assert.Equal("Install selected", Named<Button>(panel, "guide-next").Text);
+                Assert.False(Named<StepChip>(panel, "guide-step-install").Done);
+
+                panel.Render(State(true, true, true, AppState.NotInstalled), GuideStep.Install, ClientLoadState.NotRunning);
+                Assert.Contains("1.5.2", Named<Label>(panel, "guide-result:lobby-buddy").Text);
+                Assert.Equal(GuideAction.Next, panel.NextAction);
+                Assert.Equal("Next", Named<Button>(panel, "guide-next").Text);
+                Assert.True(Named<StepChip>(panel, "guide-step-install").Done);
+            }
+        }
+
+        [Fact]
+        public void Done_ShowsOpenForInstalledApp_AndNoClientCheckWithoutPlugin()
+        {
+            using (GuidePanel panel = Rendered(State(false, false, false, AppState.Current), GuideStep.Done))
+            {
+                Assert.Single(ViewTests.All(panel), c => c.Name == "guide-app:lobby-buddy-app");
+                Assert.DoesNotContain(ViewTests.All(panel), c => c.Name == "guide-client-check");
+                Assert.Equal(GuideAction.Finish, panel.NextAction);
+
+                var raised = new List<GuideAction>();
+                panel.ActionRequested += a => raised.Add(a);
+                Named<Button>(panel, "guide-open:lobby-buddy-app").PerformClick();
+                Assert.Equal(new[] { GuideAction.OpenApp }, raised);
+                Assert.Equal("lobby-buddy-app", panel.ActionKey);
+
+                string key = null;
+                bool? on = null;
+                panel.AppStartWithWindowsChanged += (k, v) => { key = k; on = v; };
+                CheckBox autostart = Named<CheckBox>(panel, "guide-autostart:lobby-buddy-app");
+                Assert.IsType<ToggleSwitch>(autostart);
+                Assert.False(autostart.Checked);
+                autostart.Checked = true;
+                Assert.Equal("lobby-buddy-app", key);
+                Assert.True(on);
             }
         }
 
         // The window disables all its content while it reloads, and the guide is rendered during that reload.
         [Fact]
-        public void PluginStepIsReadyWhenRenderedWhileTheWindowIsBusy()
+        public void ChooseStepIsReadyWhenRenderedWhileTheWindowIsBusy()
         {
             using (var host = new Panel())
             {
                 var panel = new GuidePanel();
                 host.Controls.Add(panel);
                 host.Enabled = false;
-                panel.Render(State(true, true, false), GuideStep.Plugins, ClientLoadState.NotRunning);
+                panel.Render(State(true, true, false), GuideStep.Choose, ClientLoadState.NotRunning);
                 host.Enabled = true;
-                Assert.Equal(new[] { "lobby-buddy" }, panel.SelectedPluginKeys);
+                Assert.Equal(new[] { "lobby-buddy" }, panel.SelectedKeys);
                 Assert.True(Named<Button>(panel, "guide-next").Enabled);
-            }
-        }
-
-        [Fact]
-        public void UncheckedPluginStaysUncheckedAfterAReload()
-        {
-            ViewState state = State(true, true, false);
-            using (GuidePanel panel = Rendered(state, GuideStep.Plugins))
-            {
-                Named<CheckBox>(panel, "guide-plugin:lobby-buddy").Checked = false;
-                panel.Render(state, GuideStep.Plugins, ClientLoadState.NotRunning);
-                Assert.False(Named<CheckBox>(panel, "guide-plugin:lobby-buddy").Checked);
             }
         }
 
         [Fact]
         public void InstalledPluginIsShownAsInstalled()
         {
-            using (GuidePanel panel = Rendered(State(true, true, true), GuideStep.Plugins))
+            using (GuidePanel panel = Rendered(State(true, true, true), GuideStep.Choose))
             {
-                CheckBox box = Named<CheckBox>(panel, "guide-plugin:lobby-buddy");
-                Assert.True(box.Checked);
-                Assert.False(box.Enabled);
-                Assert.Empty(panel.SelectedPluginKeys);
+                Assert.DoesNotContain(ViewTests.All(panel).OfType<CheckBox>(), c => c.Name == "guide-choice:lobby-buddy");
+                Assert.Single(ViewTests.All(panel).OfType<Label>(), c => c.Name == "guide-choice:lobby-buddy");
+                Assert.Empty(panel.SelectedKeys);
                 Assert.Contains("1.5.2", Named<Label>(panel, "guide-result:lobby-buddy").Text);
                 Assert.Equal(GuideAction.Next, panel.NextAction);
-                Assert.Equal("Next", Named<Button>(panel, "guide-next").Text);
-                Assert.True(Named<StepChip>(panel, "guide-step-3").Done);
+                Assert.True(Named<Button>(panel, "guide-next").Enabled);
+                Assert.True(Named<StepChip>(panel, "guide-step-install").Done);
             }
         }
 
         [Fact]
         public void FailedInstallShowsItsErrorAndAWayOn()
         {
-            using (GuidePanel panel = Rendered(State(true, true, false), GuideStep.Plugins))
+            using (GuidePanel panel = Rendered(State(true, true, false), GuideStep.Install))
             {
                 Assert.False(Named<Button>(panel, "guide-continue").Visible);
-                panel.PluginErrors = new Dictionary<string, string> { { "lobby-buddy", "Can't reach GitHub. Try again later." } };
-                panel.Render(State(true, true, false), GuideStep.Plugins, ClientLoadState.NotRunning);
+                panel.InstallErrors = new Dictionary<string, string> { { "lobby-buddy", "Can't reach GitHub. Try again later." } };
+                panel.Render(State(true, true, false), GuideStep.Install, ClientLoadState.NotRunning);
                 Assert.Contains("Can't reach GitHub.", Named<Label>(panel, "guide-result:lobby-buddy").Text);
                 Assert.Equal(GuideAction.InstallSelected, panel.NextAction);
                 Button next = Named<Button>(panel, "guide-continue");
@@ -236,7 +382,7 @@ namespace PluginManager.Tests.UI
                 int checks = 0;
                 form.CheckClient = () => { checks++; return ClientLoadState.NotLoaded; };
                 form.Render(State(true, true, true));
-                form.StartGuide(GuideStep.Plugins);
+                form.StartGuide(GuideStep.Install);
                 Assert.False(form.ClientCheckRunning);
 
                 form.HandleGuideAction(GuideAction.Next);
@@ -322,8 +468,12 @@ namespace PluginManager.Tests.UI
         {
             using (var form = new MainForm(null, new Options()))
             {
+                // The Pengu Loader step comes after a plugin is ticked.
                 form.Render(State(false, false, false));
-                form.StartGuide(GuideStep.Pengu);
+                form.StartGuide(GuideStep.Choose);
+                Named<CheckBox>(form, "guide-choice:lobby-buddy").Checked = true;
+                form.HandleGuideAction(GuideAction.Next);
+                Assert.True(Named<StepChip>(form, "guide-step-pengu").Current);
                 form.PenguFailed("Pengu Loader was not installed (step verify, code 1).");
                 Assert.Equal("Pengu Loader was not installed (step verify, code 1).", Named<Label>(form, "guide-status").Text);
 
@@ -349,9 +499,9 @@ namespace PluginManager.Tests.UI
                 Assert.Single(ViewTests.All(form), c => c.Name == "app-title");
 
                 form.HandleGuideAction(GuideAction.Next);
-                Assert.True(Named<StepChip>(form, "guide-step-2").Current);
+                Assert.True(Named<StepChip>(form, "guide-step-choose").Current);
                 form.HandleGuideAction(GuideAction.Back);
-                Assert.True(Named<StepChip>(form, "guide-step-1").Current);
+                Assert.True(Named<StepChip>(form, "guide-step-welcome").Current);
 
                 form.HandleGuideAction(GuideAction.Skip);
                 Assert.DoesNotContain(ViewTests.All(form), c => c.Name == "guide");
@@ -369,7 +519,7 @@ namespace PluginManager.Tests.UI
             Strings.UseLanguage(lang);
             try
             {
-                foreach (ViewState state in new[] { State(false, false, false), State(true, false, false), State(true, true, true) })
+                foreach (ViewState state in new[] { State(false, false, false, AppState.NotInstalled), State(true, false, false, AppState.NotInstalled), State(true, true, true, AppState.Current) })
                     foreach (GuideStep step in Enum.GetValues(typeof(GuideStep)))
                         using (var form = new MainForm(null, new Options(), 18F))
                         {

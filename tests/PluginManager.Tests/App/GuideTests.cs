@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using PluginManager.App;
+using PluginManager.Apps;
 using PluginManager.Catalogs;
 using PluginManager.Model;
 using PluginManager.Pengu;
@@ -9,9 +11,15 @@ namespace PluginManager.Tests.App
 {
     public class GuideTests
     {
-        private static ViewState State(bool pengu, bool on, bool pluginInstalled, bool loadFailed = false)
+        private static ViewState State(bool pengu, bool on, bool pluginInstalled, bool loadFailed = false, bool appInstalled = false)
         {
             var state = new ViewState { LoadFailed = loadFailed };
+            state.AppRows.Add(new AppRow
+            {
+                Entry = new CatalogApp { Id = "lobby-buddy-app" },
+                Installed = appInstalled ? new InstalledApp { ExePath = @"X:\LobbyBuddy.exe", Version = "0.1.0" } : null,
+                State = appInstalled ? AppState.Current : AppState.NotInstalled
+            });
             if (pengu) state.Pengu = new PenguInfo { Dir = @"X:\Pengu Loader", Version = "1.1.6", Activated = on };
             state.CatalogRows.Add(new PluginRow
             {
@@ -71,15 +79,61 @@ namespace PluginManager.Tests.App
         }
 
         [Fact]
-        public void StepsGoForwardAndBack()
+        public void Next_SkipsPenguWhenNotNeeded()
         {
-            Assert.Equal(GuideStep.Pengu, Guide.Next(GuideStep.Welcome));
-            Assert.Equal(GuideStep.Plugins, Guide.Next(GuideStep.Pengu));
-            Assert.Equal(GuideStep.Done, Guide.Next(GuideStep.Plugins));
-            Assert.Equal(GuideStep.Done, Guide.Next(GuideStep.Done));
-            Assert.Equal(GuideStep.Plugins, Guide.Previous(GuideStep.Done));
-            Assert.Equal(GuideStep.Welcome, Guide.Previous(GuideStep.Pengu));
-            Assert.Equal(GuideStep.Welcome, Guide.Previous(GuideStep.Welcome));
+            Assert.Equal(GuideStep.Choose, Guide.Next(GuideStep.Welcome, false));
+            Assert.Equal(GuideStep.Install, Guide.Next(GuideStep.Choose, false));
+            Assert.Equal(GuideStep.Done, Guide.Next(GuideStep.Install, false));
+            Assert.Equal(GuideStep.Done, Guide.Next(GuideStep.Done, false));
+        }
+
+        [Fact]
+        public void Next_VisitsPenguWhenNeeded()
+        {
+            Assert.Equal(GuideStep.Choose, Guide.Next(GuideStep.Welcome, true));
+            Assert.Equal(GuideStep.Pengu, Guide.Next(GuideStep.Choose, true));
+            Assert.Equal(GuideStep.Install, Guide.Next(GuideStep.Pengu, true));
+            Assert.Equal(GuideStep.Done, Guide.Next(GuideStep.Install, true));
+        }
+
+        [Fact]
+        public void Previous_SkipsPenguWhenNotNeeded()
+        {
+            Assert.Equal(GuideStep.Install, Guide.Previous(GuideStep.Done, false));
+            Assert.Equal(GuideStep.Choose, Guide.Previous(GuideStep.Install, false));
+            Assert.Equal(GuideStep.Welcome, Guide.Previous(GuideStep.Choose, false));
+            Assert.Equal(GuideStep.Welcome, Guide.Previous(GuideStep.Welcome, false));
+        }
+
+        [Fact]
+        public void Previous_VisitsPenguWhenNeeded()
+        {
+            Assert.Equal(GuideStep.Pengu, Guide.Previous(GuideStep.Install, true));
+            Assert.Equal(GuideStep.Choose, Guide.Previous(GuideStep.Pengu, true));
+        }
+
+        [Theory]
+        [InlineData(false, false, false, false, true)]  // nothing from the catalog installed
+        [InlineData(false, false, false, true, false)]  // only the app, no Pengu Loader: done
+        [InlineData(true, false, true, false, true)]    // a plugin with Pengu Loader off
+        [InlineData(true, true, true, false, false)]    // a plugin with Pengu Loader on
+        public void SetupIncompleteCountsAppsAndPlugins(bool pengu, bool on, bool plugin, bool app, bool expected)
+        {
+            Assert.Equal(expected, Guide.SetupIncomplete(State(pengu, on, plugin, appInstalled: app)));
+        }
+
+        [Theory]
+        [InlineData(false, false, false, "lobby-buddy-app", false)] // only the app chosen
+        [InlineData(false, false, false, "lobby-buddy", true)]      // a plugin chosen, no Pengu Loader
+        [InlineData(true, false, false, "lobby-buddy", true)]       // a plugin chosen, Pengu Loader off
+        [InlineData(true, true, false, "lobby-buddy", false)]       // a plugin chosen, Pengu Loader on
+        [InlineData(true, false, true, "", true)]                   // nothing chosen, a plugin installed, Pengu Loader off
+        [InlineData(false, false, false, "", false)]                // nothing chosen or installed
+        public void PenguNeededOnlyForPlugins(bool pengu, bool on, bool plugin, string chosen, bool expected)
+        {
+            var keys = new List<string>();
+            if (chosen.Length > 0) keys.Add(chosen);
+            Assert.Equal(expected, Guide.PenguNeeded(State(pengu, on, plugin), keys));
         }
     }
 }

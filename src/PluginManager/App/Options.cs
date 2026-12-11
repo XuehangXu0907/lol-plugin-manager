@@ -27,7 +27,7 @@ namespace PluginManager.App
         /// <summary>--guide: show the first-run guide whatever the setup and the saved setting. Does not disable self-install.</summary>
         public bool ForceGuide { get; set; }
 
-        /// <summary>--guide-step welcome|pengu|plugins|done: forces the guide and opens it at that step. For the smoke test,
+        /// <summary>--guide-step welcome|choose|pengu|install|done: forces the guide and opens it at that step. For the smoke test,
         /// whose fake Pengu Loader folder is never on (turning it on would change the real IFEO value).</summary>
         public GuideStep? GuideStart { get; set; }
 
