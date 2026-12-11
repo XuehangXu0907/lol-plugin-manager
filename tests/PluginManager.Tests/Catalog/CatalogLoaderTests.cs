@@ -43,6 +43,66 @@ namespace PluginManager.Tests.Catalogs
             Assert.Equal("Lobby Buddy", p.NameFor("fr"));
         }
 
+        private const string GoodApp =
+            "{\"id\":\"lobby-buddy-app\",\"name\":{\"en\":\"Lobby Buddy app\",\"zh\":\"开黑助手独立版\"}," +
+            "\"description\":{\"en\":\"d\",\"zh\":\"d\"},\"author\":\"XuehangXu0907\",\"repo\":\"XuehangXu0907/lobby-buddy-app\"," +
+            "\"asset\":\"LobbyBuddy.exe\",\"folder\":\"Lobby Buddy\"}";
+
+        private static string App(string id, string repo = "owner/app", string asset = "App.exe", string folder = "App")
+        {
+            return "{\"id\":\"" + id + "\",\"repo\":\"" + repo + "\",\"asset\":\"" + asset + "\",\"folder\":\"" + folder + "\"}";
+        }
+
+        // A valid catalog (plugin "x") with the given apps array appended.
+        private static string WithApps(params string[] apps)
+        {
+            string json = Valid();
+            return json.Substring(0, json.Length - 1) + ",\"apps\":[" + string.Join(",", apps) + "]}";
+        }
+
+        [Fact]
+        public void Parse_ReadsApps()
+        {
+            Catalog c = CatalogLoader.Parse(WithApps(GoodApp));
+            CatalogApp app = Assert.Single(c.AppsOrEmpty);
+            Assert.Equal(("lobby-buddy-app", "LobbyBuddy.exe", "Lobby Buddy"), (app.Id, app.Asset, app.Folder));
+            Assert.Equal("开黑助手独立版", app.NameFor("zh"));
+            Assert.Equal("Lobby Buddy app", app.NameFor("en"));
+        }
+
+        [Fact]
+        public void Parse_NoAppsMember_GivesEmptyList()
+        {
+            Assert.Empty(CatalogLoader.Parse(Valid()).AppsOrEmpty);
+        }
+
+        [Fact]
+        public void Parse_BadAppIsDroppedAndPluginsStillLoad()
+        {
+            Catalog c = CatalogLoader.Parse(WithApps(
+                App("zip-asset", asset: "LobbyBuddy.zip"),
+                GoodApp,
+                App("bad-folder", folder: "..\\\\x"),
+                App("bad-repo", repo: "nope"),
+                App("x")));
+            Assert.Equal("x", Assert.Single(c.Plugins).Id);
+            Assert.Equal("lobby-buddy-app", Assert.Single(c.AppsOrEmpty).Id);
+        }
+
+        [Fact]
+        public void Parse_DuplicateAppId_KeepsTheFirst()
+        {
+            Catalog c = CatalogLoader.Parse(WithApps(App("a", folder: "First"), App("a", folder: "Second")));
+            Assert.Equal("First", Assert.Single(c.AppsOrEmpty).Folder);
+        }
+
+        [Fact]
+        public void BuiltInCatalogListsTheLobbyBuddyApp()
+        {
+            CatalogApp app = Assert.Single(CatalogLoader.LoadBuiltIn().AppsOrEmpty);
+            Assert.Equal(("lobby-buddy-app", "XuehangXu0907/lobby-buddy-app"), (app.Id, app.Repo));
+        }
+
         [Fact]
         public void NameFallsBackToIdWhenNoNames()
         {

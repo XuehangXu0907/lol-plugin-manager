@@ -25,5 +25,19 @@
         }
       ]
     }
+  ],
+  "apps": [
+    {
+      "id": "lobby-buddy-app",
+      "name": { "en": "Lobby Buddy app", "zh": "开黑助手独立版" },
+      "description": {
+        "en": "Augment tier labels in game, and lobby tools without Pengu Loader.",
+        "zh": "游戏内海克斯等级标签，以及不需要 Pengu Loader 的开黑工具。"
+      },
+      "author": "XuehangXu0907",
+      "repo": "XuehangXu0907/lobby-buddy-app",
+      "asset": "LobbyBuddy.exe",
+      "folder": "Lobby Buddy"
+    }
   ]
 }

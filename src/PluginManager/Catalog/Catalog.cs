@@ -11,6 +11,14 @@ namespace PluginManager.Catalogs
         [DataMember(Name = "schema")] public int Schema { get; set; }
         [DataMember(Name = "pengu")] public PenguPin Pengu { get; set; }
         [DataMember(Name = "plugins")] public List<CatalogPlugin> Plugins { get; set; }
+
+        /// <summary>Standalone apps (optional; versions before 1.3.0 ignore it).</summary>
+        [DataMember(Name = "apps")] public List<CatalogApp> Apps { get; set; }
+
+        public IReadOnlyList<CatalogApp> AppsOrEmpty
+        {
+            get { return (IReadOnlyList<CatalogApp>)Apps ?? new CatalogApp[0]; }
+        }
     }
 
     [DataContract]
@@ -48,15 +56,19 @@ namespace PluginManager.Catalogs
 
         public string NameFor(string lang)
         {
-            return Pick(Name, lang) ?? Id;
+            return LocalizedText.Pick(Name, lang) ?? Id;
         }
 
         public string DescriptionFor(string lang)
         {
-            return Pick(Description, lang) ?? string.Empty;
+            return LocalizedText.Pick(Description, lang) ?? string.Empty;
         }
+    }
 
-        private static string Pick(Dictionary<string, string> map, string lang)
+    internal static class LocalizedText
+    {
+        /// <summary>The text for lang, else English, else any non-empty one; null when there is none.</summary>
+        public static string Pick(Dictionary<string, string> map, string lang)
         {
             if (map == null || map.Count == 0) return null;
             string value;

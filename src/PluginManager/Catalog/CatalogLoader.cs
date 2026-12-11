@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using PluginManager.App;
 using PluginManager.Core;
 using PluginManager.Platform;
 
@@ -17,6 +18,9 @@ namespace PluginManager.Catalogs
         private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$");
         private static readonly Regex Sha256Pattern = new Regex("^[0-9a-fA-F]{64}$");
         // A data file is a plain .json name, never a script or a path, so it can only ever add data next to the plugin.
+        private static readonly Regex AppAssetPattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*\.exe$", RegexOptions.IgnoreCase);
+        // A plain folder name; spaces are allowed inside, never at either end (Windows drops trailing spaces and dots).
+        private static readonly Regex AppFolderPattern = new Regex(@"^[A-Za-z0-9](?:[A-Za-z0-9 ._-]*[A-Za-z0-9])?$");
         private static readonly Regex DataFilePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._-]*\.json$", RegexOptions.IgnoreCase);
 
         public static Catalog Parse(string json)
@@ -67,7 +71,38 @@ namespace PluginManager.Catalogs
                         throw new CatalogException("Plugin " + p.Id + ": data url must start with https://.");
                 }
             }
+            catalog.Apps = ValidApps(catalog.Apps, ids);
             return catalog;
+        }
+
+        // A bad app entry costs only that app: unlike a bad plugin, it never sends the whole downloaded catalog back
+        // to the built-in copy. ids holds the plugin ids; app ids join it.
+        private static List<CatalogApp> ValidApps(List<CatalogApp> apps, HashSet<string> ids)
+        {
+            var valid = new List<CatalogApp>();
+            if (apps == null) return valid;
+            foreach (CatalogApp app in apps)
+            {
+                string problem = AppProblem(app, ids);
+                if (problem != null)
+                {
+                    Log.Info("Catalog: app " + (app == null ? "(null)" : app.Id) + " dropped: " + problem);
+                    continue;
+                }
+                ids.Add(app.Id);
+                valid.Add(app);
+            }
+            return valid;
+        }
+
+        private static string AppProblem(CatalogApp app, HashSet<string> ids)
+        {
+            if (app == null || string.IsNullOrWhiteSpace(app.Id)) return "no id";
+            if (ids.Contains(app.Id)) return "id already used";
+            if (app.Repo == null || !RepoPattern.IsMatch(app.Repo)) return "bad repo";
+            if (app.Asset == null || !AppAssetPattern.IsMatch(app.Asset)) return "asset must be a plain .exe name";
+            if (app.Folder == null || !AppFolderPattern.IsMatch(app.Folder)) return "bad folder";
+            return null;
         }
 
         public static Catalog LoadBuiltIn()
