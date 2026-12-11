@@ -2,10 +2,14 @@
 # Refuses the real install (D:\Pengu Loader) and, unless -Force is given, anything outside E:\tmp.
 param(
     [Parameter(Mandatory = $true)][string]$Root,
-    [switch]$NoPlugins,   # skip room-shuffle, dev-link and the release zip (phase 2 start state)
+    [switch]$NoPlugins,   # skip room-shuffle, dev-link and the release files (phase 2 start state)
+    # The built exe, also served as the fake app release (LobbyBuddy-<its version>.exe). Never started from there.
+    [string]$AppExe,
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults, so the default is set here.
+if (-not $AppExe) { $AppExe = Join-Path $PSScriptRoot '..\..\src\PluginManager\bin\Release\net48\Leagueforge.exe' }
 
 $full = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
 $real = 'D:\Pengu Loader'
@@ -56,6 +60,12 @@ if (-not $NoPlugins) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
     Remove-Item $stage -Recurse -Force
+
+    # The app release: a copy of the built exe, named with its own version so the installed copy reads as current.
+    $exe = (Resolve-Path -LiteralPath $AppExe).Path
+    $appVersion = ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -split '\+')[0]
+    Get-ChildItem -LiteralPath $releases -Filter 'LobbyBuddy-*.exe' | Remove-Item -Force
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $releases "LobbyBuddy-$appVersion.exe")
 } else {
     New-Item -ItemType Directory -Force (Join-Path $pengu 'plugins') | Out-Null
 }

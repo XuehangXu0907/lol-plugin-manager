@@ -1,7 +1,8 @@
 # End-to-end smoke test: drives the real Leagueforge.exe on FAKE Pengu folders with UI Automation.
 # Safety: the exe is only started with --pengu-dir pointing under -Root; the real D:\Pengu Loader and the
 # IFEO value are only read (before and after) and must not change. Never clicks pengu-install / pengu-toggle, nor the
-# guide's Pengu Loader button.
+# guide's Pengu Loader button. Apps install only into --apps-dir under -Root; app-open and guide-open are never clicked
+# (the fake app is a copy of Leagueforge itself).
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Root,
@@ -33,6 +34,31 @@ public static class PlmNative
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
 
     static readonly uint WM_GETCONTROLNAME = RegisterWindowMessage("WM_GETCONTROLNAME");
+
+    [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object acc);
+
+    // The MSAA state of a control (OBJID_CLIENT, CHILDID_SELF), or -1. Owner-drawn WinForms check boxes are plain
+    // buttons to UI Automation's Win32 proxy, but their own accessible object reports STATE_SYSTEM_CHECKED (0x10).
+    public static int GetAccState(IntPtr hwnd)
+    {
+        object state = GetAcc(hwnd, "accState");
+        return state == null ? -1 : Convert.ToInt32(state);
+    }
+
+    // The MSAA name of a control: a WinForms control's AccessibleName, which UI Automation's Win32 proxy does not
+    // show for panels (it reads their empty window text).
+    public static string GetAccName(IntPtr hwnd)
+    {
+        return GetAcc(hwnd, "accName") as string;
+    }
+
+    static object GetAcc(IntPtr hwnd, string property)
+    {
+        Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
+        object acc;
+        if (AccessibleObjectFromWindow(hwnd, 0xFFFFFFFC, ref iid, out acc) != 0 || acc == null) return null;
+        return acc.GetType().InvokeMember(property, System.Reflection.BindingFlags.GetProperty, null, acc, new object[] { 0 });
+    }
 
     // Reads System.Windows.Forms.Control.Name of a WinForms control that lives in another process.
     public static string GetControlName(IntPtr hwnd)
@@ -181,8 +207,13 @@ function Wait-Until($proc, $main, $timeoutSec, [scriptblock]$cond, $what) {
     }
     throw "timeout waiting for $what"
 }
+# While it works the app disables its content panel ('root'), not the window: wait for both.
 function Wait-Enabled($proc, $main, $timeoutSec) {
-    Wait-Until $proc $main $timeoutSec { $main.Current.IsEnabled } 'window to be enabled again'
+    Wait-Until $proc $main $timeoutSec {
+        if (-not $main.Current.IsEnabled) { return $false }
+        $names = Get-NamedControls $main
+        return (-not $names.ContainsKey('root')) -or $names['root'].Current.IsEnabled
+    } 'window to be enabled again'
 }
 function Wait-Control($proc, $main, $name, $timeoutSec) {
     $found = $null
@@ -192,6 +223,26 @@ function Wait-Control($proc, $main, $name, $timeoutSec) {
         return $false
     } "control '$name'"
     return $script:ctl
+}
+# A tick box or switch: On, Off or Indeterminate.
+function Get-ToggleState($el) {
+    $pat = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) { return [string]$pat.Current.ToggleState }
+    $state = [PlmNative]::GetAccState([IntPtr]$el.Current.NativeWindowHandle)
+    if ($state -lt 0) { return 'none' }
+    if ($state -band 0x10) { return 'On' }
+    return 'Off'
+}
+function Toggle-Element($el) {
+    $pat = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) { $pat.Toggle() }
+    else { [void][PlmNative]::PostMessage([IntPtr]$el.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) }
+}
+# A named control that is on screen (a hidden step chip may still be listed, off screen).
+function Test-Shown($names, $name) {
+    if (-not $names.ContainsKey($name)) { return $false }
+    $el = $names[$name]
+    return (-not $el.Current.IsOffscreen) -and (-not $el.Current.BoundingRectangle.IsEmpty)
 }
 function Click-Element($el) {
     $pat = $null
@@ -220,6 +271,13 @@ function Start-App($exe, [string[]]$argList) {
     if ($i -lt 0 -or $i + 1 -ge $argList.Length) { throw 'refusing to start the app without --pengu-dir' }
     $dir = [System.IO.Path]::GetFullPath($argList[$i + 1])
     if ($dir -like 'D:\Pengu Loader*') { throw 'refusing to start the app on the real Pengu folder' }
+    # Apps go into a folder under E:\tmp, never %LOCALAPPDATA%\Programs, the Start menu or the Startup folder.
+    $j = [array]::IndexOf($argList, '--apps-dir')
+    if ($j -lt 0 -or $j + 1 -ge $argList.Length) { throw 'refusing to start the app without --apps-dir' }
+    $apps = [System.IO.Path]::GetFullPath($argList[$j + 1])
+    if (-not $apps.StartsWith('E:\tmp\', [System.StringComparison]::OrdinalIgnoreCase)) { throw "refusing --apps-dir outside E:\tmp ($apps)" }
+    # The catalog of this checkout, unless the phase names one: GitHub's main may not list the same apps and plugins.
+    if ([array]::IndexOf($argList, '--catalog') -lt 0) { $argList = $argList + @('--catalog', (Join-Path $repo 'catalog.json')) }
     $quoted = ($argList | ForEach-Object { '"' + $_ + '"' }) -join ' '
     return Start-Process -FilePath $exe -ArgumentList $quoted -PassThru
 }
@@ -274,6 +332,15 @@ $ifeoBefore = Get-Ifeo
 # Test flags must never add the Startup shortcut of automatic updates.
 $startupLinks = 'LoL Plugin Manager.lnk', 'Leagueforge.lnk' | ForEach-Object { Join-Path ([Environment]::GetFolderPath('Startup')) $_ }
 $startupLinkBefore = ($startupLinks | ForEach-Object { Test-Path -LiteralPath $_ }) -join ','
+# The real places of an installed app: its folder, its Start-menu and Startup shortcuts. Only read, before and after.
+$realApp = @(
+    (Join-Path $env:LOCALAPPDATA 'Programs\Lobby Buddy'),
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lobby Buddy.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Startup')) 'Lobby Buddy.lnk'))
+function Get-RealAppState {
+    ($realApp | ForEach-Object { if (Test-Path -LiteralPath $_) { "$_|" + (Get-Item -LiteralPath $_ -Force).LastWriteTimeUtc.Ticks } else { "$_|none" } }) -join ';'
+}
+$realAppBefore = Get-RealAppState
 Write-Host "Recorded $($before.Count) entries under $real; IFEO Debugger = $ifeoBefore"
 
 $pengu = Join-Path $Root 'pengu'
@@ -284,7 +351,7 @@ try {
     Write-Host '--- phase 0 ---'
     $noPengu = Join-Path $Root 'nopengu'
     New-Item -ItemType Directory -Force $noPengu | Out-Null
-    $proc = Start-App $Exe @('--pengu-dir', $noPengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
+    $proc = Start-App $Exe @('--pengu-dir', $noPengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install', '--apps-dir', (Join-Path $Root 'apps-phase0'))
     $main = Get-MainWindow $proc 30
     $ctl = Wait-Control $proc $main 'pengu-install' 90
     Wait-Enabled $proc $main 30
@@ -292,13 +359,16 @@ try {
     Save-Shot $main (Join-Path $ShotDir 'phase0.png')
     Check-Layout $main 'phase0'
     $names = Get-NamedControls $main
-    $pluginButtons = @($names.Keys | Where-Object { $_ -like '*:*' })
+    $pluginButtons = @($names.Keys | Where-Object { $_ -like '*:*' -and $_ -notlike 'app*:*' })
     Check 'phase0 offers no plugin buttons without Pengu Loader' ($pluginButtons.Count -eq 0) ("found: " + ($pluginButtons -join ', '))
+    Check 'phase0 offers the app without Pengu Loader' ($names.ContainsKey('app-install:lobby-buddy-app')) 'app-install:lobby-buddy-app missing'
+    $header = if ($names.ContainsKey('plugins-header')) { $names['plugins-header'].Current.Name } else { '' }
+    Check 'phase0 plugins header says Pengu Loader is needed' ($header -like '*Pengu Loader*') "plugins-header is '$header'"
     Stop-App $proc; $proc = $null
 
     # ================= Phase 1: fake folder, local release dir =================
     Write-Host '--- phase 1 ---'
-    $proc = Start-App $Exe @('--pengu-dir', $pengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
+    $proc = Start-App $Exe @('--pengu-dir', $pengu, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install', '--apps-dir', (Join-Path $Root 'apps-phase1'))
     $main = Get-MainWindow $proc 30
     $ctl = Wait-Control $proc $main 'update:lobby-buddy' 90
     Wait-Enabled $proc $main 30
@@ -377,9 +447,9 @@ try {
     # ================= Phase 2: second fake folder, real GitHub download =================
     Write-Host '--- phase 2 ---'
     $root2 = Join-Path $Root 'phase2'
-    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root2 -NoPlugins | Out-Null
+    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root2 -NoPlugins -AppExe $Exe | Out-Null
     $pengu2 = Join-Path $root2 'pengu'
-    $proc = Start-App $Exe @('--pengu-dir', $pengu2, '--no-self-install', '--catalog', (Join-Path $repo 'catalog.json'))
+    $proc = Start-App $Exe @('--pengu-dir', $pengu2, '--no-self-install', '--catalog', (Join-Path $repo 'catalog.json'), '--apps-dir', (Join-Path $root2 'apps'))
     $main = Get-MainWindow $proc 30
     $ctl = Wait-Control $proc $main 'install:lobby-buddy' 90
     Wait-Enabled $proc $main 30
@@ -399,12 +469,12 @@ try {
     # ================= Phase 3: background mode, one check, no window =================
     Write-Host '--- phase 3 ---'
     $root3 = Join-Path $Root 'phase3'
-    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root3 | Out-Null
+    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root3 -AppExe $Exe | Out-Null
     $pengu3 = Join-Path $root3 'pengu'
     $plugins3 = Join-Path $pengu3 'plugins'
     $bgLog = Join-Path $env:LOCALAPPDATA 'LoL Plugin Manager\background.log'
     $logBefore = if (Test-Path -LiteralPath $bgLog) { (Get-Item -LiteralPath $bgLog).Length } else { 0 }
-    $proc = Start-App $Exe @('--background', '--once', '--pengu-dir', $pengu3, '--release-dir', (Join-Path $root3 'releases'), '--no-self-install')
+    $proc = Start-App $Exe @('--background', '--once', '--pengu-dir', $pengu3, '--release-dir', (Join-Path $root3 'releases'), '--no-self-install', '--apps-dir', (Join-Path $root3 'apps'))
     $exited = $proc.WaitForExit(120000)
     Check 'phase3 background --once exits by itself' $exited 'still running after 120 s'
     if ($exited) {
@@ -427,58 +497,120 @@ try {
     $settingsBefore = Get-SettingsHash
     $root4 = Join-Path $Root 'phase4'
 
-    # 4a: no Pengu Loader. Steps 1 and 2; the install button is read, never clicked; Skip leads to the main window.
+    # 4a: no Pengu Loader. Welcome, Choose with the plugin ticked, then the Pengu Loader step: its install button is
+    # read, never clicked; Skip leads to the main window.
     $noPengu4 = Join-Path $root4 'nopengu'
     New-Item -ItemType Directory -Force $noPengu4 | Out-Null
-    $proc = Start-App $Exe @('--guide', '--pengu-dir', $noPengu4, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install')
+    $proc = Start-App $Exe @('--guide', '--pengu-dir', $noPengu4, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install', '--apps-dir', (Join-Path $root4 'apps-4a'))
     $main = Get-MainWindow $proc 30
     $next = Wait-Control $proc $main 'guide-next' 90
     Wait-Enabled $proc $main 30
     Pass 'phase4 opens with the guide'
     Save-Shot $main (Join-Path $ShotDir 'guide-1.png')
-    Check-Layout $main 'phase4 step 1'
+    Check-Layout $main 'phase4 welcome'
     Click-Element $next
-    Wait-Until $proc $main 15 { (Get-NamedControls $main)['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5 Pengu Loader'), 'Install Pengu Loader') } 'step 2 offering to install Pengu Loader'
-    Pass 'phase4 step 2 offers to install Pengu Loader (not clicked)'
+    $pluginBox = Wait-Control $proc $main 'guide-choice:lobby-buddy' 15
+    Check 'phase4 choose leaves the plugin unticked without Pengu Loader' ((Get-ToggleState $pluginBox) -eq 'Off') "toggle state $(Get-ToggleState $pluginBox)"
+    Toggle-Element $pluginBox
+    Wait-Until $proc $main 15 { Test-Shown (Get-NamedControls $main) 'guide-step-pengu' } 'the Pengu Loader chip after ticking the plugin'
+    Pass 'phase4 ticking the plugin adds the Pengu Loader step'
+    Save-Shot $main (Join-Path $ShotDir 'guide-choose.png')
+    Check-Layout $main 'phase4 choose'
+    Click-Element (Get-NamedControls $main)['guide-next']
+    Wait-Until $proc $main 15 { (Get-NamedControls $main)['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5 Pengu Loader'), 'Install Pengu Loader') } 'the Pengu Loader step offering to install it'
+    Pass 'phase4 Pengu Loader step offers to install it (not clicked)'
     Save-Shot $main (Join-Path $ShotDir 'guide-2.png')
-    Check-Layout $main 'phase4 step 2'
+    Check-Layout $main 'phase4 pengu'
     Click-Element (Get-NamedControls $main)['guide-skip']
     Wait-Until $proc $main 15 { -not (Get-NamedControls $main).ContainsKey('guide') } 'the guide to close'
     Check 'phase4 skip shows the main window' ((Get-NamedControls $main).ContainsKey('pengu-install')) 'pengu-install missing'
     Stop-App $proc; $proc = $null
 
-    # 4b: Pengu Loader present but off (a fake folder never is on) and Lobby Buddy missing: open at step 3, install
-    # from the local release, go on to step 4 and finish.
-    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root4 | Out-Null
+    # 4b: Pengu Loader present but off (a fake folder never is on) and Lobby Buddy missing: open at the Install step
+    # (with Pengu Loader found the plugin is ticked by default, the app is not), install from the local release, then
+    # Done and finish.
+    & (Join-Path $PSScriptRoot 'make-fake-pengu.ps1') -Root $root4 -AppExe $Exe | Out-Null
     $pengu4 = Join-Path $root4 'pengu'
     Remove-Item -LiteralPath (Join-Path $pengu4 'plugins\room-shuffle') -Recurse -Force
-    $proc = Start-App $Exe @('--guide-step', 'plugins', '--pengu-dir', $pengu4, '--release-dir', (Join-Path $root4 'releases'), '--no-self-install')
+    $proc = Start-App $Exe @('--guide-step', 'install', '--pengu-dir', $pengu4, '--release-dir', (Join-Path $root4 'releases'), '--no-self-install', '--apps-dir', (Join-Path $root4 'apps-4b'))
     $main = Get-MainWindow $proc 30
-    $null = Wait-Control $proc $main 'guide-plugin:lobby-buddy' 90
+    $null = Wait-Control $proc $main 'guide-item:lobby-buddy' 90
     Wait-Enabled $proc $main 30
     $names = Get-NamedControls $main
-    Check 'phase4 step 3 offers to install the ticked plugins' ($names['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5\u6240\u9009'), 'Install selected')) "guide-next is '$($names['guide-next'].Current.Name)'"
+    Check 'phase4 install step offers to install the ticked plugin' ($names['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5\u6240\u9009'), 'Install selected')) "guide-next is '$($names['guide-next'].Current.Name)'"
+    Check 'phase4 install step lists only the ticked plugin' (-not $names.ContainsKey('guide-item:lobby-buddy-app')) 'guide-item:lobby-buddy-app is listed'
     Save-Shot $main (Join-Path $ShotDir 'guide-3.png')
-    Check-Layout $main 'phase4 step 3'
+    Check-Layout $main 'phase4 install'
     Click-Element $names['guide-next']
     $lb4 = Join-Path $pengu4 'plugins\lobby-buddy\index.js'
     Wait-Until $proc $main 60 { Test-Path -LiteralPath $lb4 } 'lobby-buddy installed from the local release'
     Wait-Enabled $proc $main 60
     Check 'phase4 guide installs lobby-buddy 1.4.0' ((Read-Version $lb4) -eq '1.4.0') "VERSION = $(Read-Version $lb4)"
     Wait-Until $proc $main 15 { (Get-NamedControls $main).ContainsKey('guide-result:lobby-buddy') } 'the installed mark under Lobby Buddy'
-    Pass 'phase4 step 3 shows the plugin as installed'
+    Pass 'phase4 install step shows the plugin as installed'
     Save-Shot $main (Join-Path $ShotDir 'guide-3-installed.png')
     Click-Element (Get-NamedControls $main)['guide-next']
     $null = Wait-Control $proc $main 'guide-client-check' 15
-    Pass 'phase4 step 4 shows the client check'
+    Pass 'phase4 done step shows the client check'
     Save-Shot $main (Join-Path $ShotDir 'guide-4.png')
-    Check-Layout $main 'phase4 step 4'
+    Check-Layout $main 'phase4 done'
     Click-Element (Get-NamedControls $main)['guide-next']
     Wait-Until $proc $main 15 { -not (Get-NamedControls $main).ContainsKey('guide') } 'the guide to close'
     Check 'phase4 finish shows the main window' ((Get-NamedControls $main).ContainsKey('remove:lobby-buddy')) 'remove:lobby-buddy missing'
     Stop-App $proc; $proc = $null
     $settingsAfter = Get-SettingsHash
     Check 'phase4 leaves settings.json unchanged' ($settingsAfter -eq $settingsBefore) "before $settingsBefore, after $settingsAfter"
+
+    # ================= Phase 5: the guide with only the app, no Pengu Loader =================
+    Write-Host '--- phase 5 ---'
+    $root5 = Join-Path $Root 'phase5'
+    $noPengu5 = Join-Path $root5 'nopengu'
+    $apps5 = Join-Path $root5 'apps'
+    if (Test-Path -LiteralPath $apps5) { Remove-Item -LiteralPath $apps5 -Recurse -Force }
+    New-Item -ItemType Directory -Force $noPengu5 | Out-Null
+    $appVersion = ((Get-Item -LiteralPath (Get-ChildItem -LiteralPath (Join-Path $Root 'releases') -Filter 'LobbyBuddy-*.exe' | Select-Object -First 1).FullName).VersionInfo.ProductVersion -split '\+')[0]
+    $proc = Start-App $Exe @('--guide', '--pengu-dir', $noPengu5, '--release-dir', (Join-Path $Root 'releases'), '--no-self-install', '--apps-dir', $apps5)
+    $main = Get-MainWindow $proc 30
+    $next = Wait-Control $proc $main 'guide-next' 90
+    Wait-Enabled $proc $main 30
+    Click-Element $next
+    $appBox = Wait-Control $proc $main 'guide-choice:lobby-buddy-app' 15
+    $names = Get-NamedControls $main
+    Check 'phase5 choose ticks the app without Pengu Loader' ((Get-ToggleState $appBox) -eq 'On') "toggle state $(Get-ToggleState $appBox)"
+    Check 'phase5 choose leaves the plugin unticked' ((Get-ToggleState $names['guide-choice:lobby-buddy']) -eq 'Off') "toggle state $(Get-ToggleState $names['guide-choice:lobby-buddy'])"
+    Check 'phase5 no Pengu Loader step for the app alone' (-not (Test-Shown $names 'guide-step-pengu')) 'guide-step-pengu is shown'
+    Save-Shot $main (Join-Path $ShotDir 'guide-app-choose.png')
+    Check-Layout $main 'phase5 choose'
+    Click-Element $names['guide-next']
+    $null = Wait-Control $proc $main 'guide-item:lobby-buddy-app' 15
+    $names = Get-NamedControls $main
+    Check 'phase5 Next goes straight to Install' ($names['guide-next'].Current.Name -in @([regex]::Unescape('\u5b89\u88c5\u6240\u9009'), 'Install selected')) "guide-next is '$($names['guide-next'].Current.Name)'"
+    Click-Element $names['guide-next']
+    $exe5 = Join-Path $apps5 'Lobby Buddy\LobbyBuddy.exe'
+    $menu5 = Join-Path $apps5 'StartMenu\Lobby Buddy.lnk'
+    Wait-Until $proc $main 60 { (Test-Path -LiteralPath $exe5) -and (Test-Path -LiteralPath $menu5) } 'the app and its Start-menu shortcut'
+    Wait-Enabled $proc $main 30
+    Pass 'phase5 installs the app and its Start-menu shortcut'
+    $null = Wait-Control $proc $main 'guide-result:lobby-buddy-app' 15
+    Save-Shot $main (Join-Path $ShotDir 'guide-app-install.png')
+    Check-Layout $main 'phase5 install'
+    Click-Element (Get-NamedControls $main)['guide-next']
+    $null = Wait-Control $proc $main 'guide-open:lobby-buddy-app' 15
+    $names = Get-NamedControls $main
+    Pass 'phase5 done step offers Open (not clicked)'
+    Check 'phase5 done step has the Start-with-Windows switch' ($names.ContainsKey('guide-autostart:lobby-buddy-app')) 'guide-autostart:lobby-buddy-app missing'
+    Check 'phase5 no client check without a plugin' (-not $names.ContainsKey('guide-client-check')) 'guide-client-check is shown'
+    Save-Shot $main (Join-Path $ShotDir 'guide-app-done.png')
+    Check-Layout $main 'phase5 done'
+    Click-Element $names['guide-next']
+    Wait-Until $proc $main 15 { -not (Get-NamedControls $main).ContainsKey('guide') } 'the guide to close'
+    $ver = Wait-Control $proc $main 'app-version:lobby-buddy-app' 15
+    $verText = [PlmNative]::GetAccName([IntPtr]$ver.Current.NativeWindowHandle)
+    Check "phase5 the Apps section shows version $appVersion" ($verText -like "*$appVersion*") "app-version is '$verText'"
+    Check 'phase5 the Apps section offers Open and Remove' ((Get-NamedControls $main).ContainsKey('app-remove:lobby-buddy-app')) 'app-remove:lobby-buddy-app missing'
+    Save-Shot $main (Join-Path $ShotDir 'main-apps.png')
+    Check-Layout $main 'phase5 main'
+    Stop-App $proc; $proc = $null
 }
 catch {
     Fail 'smoke run' $_.Exception.Message
@@ -499,6 +631,8 @@ catch {
 $diff = Get-ListingDiff $before $after
 if ($ifeoAfter -cne $ifeoBefore) { $diff += "IFEO before '$ifeoBefore', after '$ifeoAfter'" }
 $startupLinkAfter = ($startupLinks | ForEach-Object { Test-Path -LiteralPath $_ }) -join ','
+$realAppAfter = Get-RealAppState
+if ($realAppAfter -ne $realAppBefore) { Fail 'real app places' "an app folder or shortcut outside -Root changed (before: $realAppBefore; after: $realAppAfter)" }
 if ($startupLinkAfter -ne $startupLinkBefore) { Fail 'startup shortcut' "The Startup shortcuts changed (old,new before: $startupLinkBefore; after: $startupLinkAfter)" }
 if ($script:failed -gt 0) { Write-Host "FAILED: $($script:failed) check(s)" }
 if ($diff.Count -gt 0) {
