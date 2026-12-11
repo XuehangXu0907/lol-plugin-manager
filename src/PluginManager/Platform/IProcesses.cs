@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 
 namespace PluginManager.Platform
 {
@@ -39,6 +40,12 @@ namespace PluginManager.Platform
         /// <summary>The loaded modules of the first matching process. Read-only; never throws for an unreadable process.</summary>
         ModuleList ModulesOf(string processName);
 
+        /// <summary>Main-module paths of every process with that name; unreadable ones are left out. Never throws.</summary>
+        IList<string> MainModulePaths(string processName);
+
+        /// <summary>Starts the file without waiting and without elevation, in the file's folder.</summary>
+        void Start(string fileName);
+
         /// <summary>Runs and waits. Returns the exit code; throws ElevationCancelledException or TimeoutException.</summary>
         int Run(ProcessRequest request);
     }
@@ -66,6 +73,33 @@ namespace PluginManager.Platform
                 return null;
             }
             finally { foreach (Process p in list) p.Dispose(); }
+        }
+
+        public IList<string> MainModulePaths(string processName)
+        {
+            var paths = new List<string>();
+            Process[] list = Process.GetProcessesByName(processName);
+            try
+            {
+                foreach (Process p in list)
+                {
+                    try { paths.Add(p.MainModule.FileName); }
+                    catch (Win32Exception) { }
+                    catch (InvalidOperationException) { }
+                }
+                return paths;
+            }
+            finally { foreach (Process p in list) p.Dispose(); }
+        }
+
+        public void Start(string fileName)
+        {
+            var psi = new ProcessStartInfo(fileName)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(fileName)
+            };
+            using (Process.Start(psi)) { }
         }
 
         public ModuleList ModulesOf(string processName)

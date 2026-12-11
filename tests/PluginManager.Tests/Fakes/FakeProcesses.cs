@@ -12,6 +12,9 @@ namespace PluginManager.Tests.Fakes
         public Dictionary<string, ModuleList> Modules = new Dictionary<string, ModuleList>(StringComparer.OrdinalIgnoreCase);
         public List<string> ModuleRequests = new List<string>();
         public Func<ProcessRequest, int> OnRun = r => 0;
+        /// <summary>Process name → main-module paths of every process with that name.</summary>
+        public Dictionary<string, List<string>> AllModulePaths = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        public List<string> Started = new List<string>();
         public bool CancelElevation;
 
         public bool IsRunning(string processName)
@@ -23,6 +26,17 @@ namespace PluginManager.Tests.Fakes
         {
             string path;
             return ModulePaths.TryGetValue(processName, out path) ? path : null;
+        }
+
+        public IList<string> MainModulePaths(string processName)
+        {
+            List<string> paths;
+            return AllModulePaths.TryGetValue(processName, out paths) ? new List<string>(paths) : new List<string>();
+        }
+
+        public void Start(string fileName)
+        {
+            Started.Add(fileName);
         }
 
         public ModuleList ModulesOf(string processName)
